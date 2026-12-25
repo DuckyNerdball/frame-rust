@@ -6,7 +6,9 @@
 //! the output list. The window-related handlers live in `window.rs`.
 
 use std::collections::HashMap;
+use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Weak};
+use std::time::{Duration, Instant};
 
 use smithay_client_toolkit::compositor::CompositorState;
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
@@ -119,6 +121,8 @@ pub(crate) fn connect_plasma(
     // publishes a unique name. Ignore stale sockets after a shell restart.
     let entries =
         std::fs::read_dir(runtime).map_err(|err| DesktopHostError::Wayland(err.to_string()))?;
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut last_error = None;
     let mut found = false;
     for entry in entries.flatten() {
         let Ok(name) = entry.file_name().into_string() else {
@@ -131,12 +135,20 @@ pub(crate) fn connect_plasma(
         {
             continue;
         }
-        let Ok(socket) = std::os::unix::net::UnixStream::connect(entry.path()) else {
+        let Ok(socket) = super::connect_unix(&entry.path()) else {
             continue;
         };
-        let conn = Connection::from_socket(socket)
-            .map_err(|err| DesktopHostError::Wayland(err.to_string()))?;
-        let (conn, queue, mut state) = init(conn)?;
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let (conn, queue, mut state) = match init_plasma(socket, remaining) {
+            Ok(display) => display,
+            Err(err) => {
+                last_error = Some(err);
+                if Instant::now() >= deadline {
+                    break;
+                }
+                continue;
+            }
+        };
         let outputs = state.output_state();
         let matches = outputs
             .outputs()
@@ -149,6 +161,7 @@ pub(crate) fn connect_plasma(
                 target.is_none_or(|t| info.model.eq_ignore_ascii_case(t))
             });
         if matches {
+            // GTK must open the same nested display for web wallpapers.
             state.private_display = Some(name);
             return Ok((conn, queue, state));
         }
@@ -156,9 +169,46 @@ pub(crate) fn connect_plasma(
     if found {
         return Err(DesktopHostError::NoMonitorsFound);
     }
+    if let Some(err) = last_error {
+        return Err(err);
+    }
     Err(DesktopHostError::Wayland(
-        "install the Frame Plasma wallpaper plugin and select Frame in Desktop and Wallpaper settings".into(),
+        "install the Frame Plasma wallpaper plugin and select Frame in Desktop and Wallpaper settings. If Frame is already selected, log out and back in to reload the Plasma plugin".into(),
     ))
+}
+
+/// Registry discovery and output roundtrips block inside libwayland. Interrupt only
+/// this private connection if Plasma accepts it but stops processing requests.
+fn init_plasma(
+    socket: UnixStream,
+    timeout: Duration,
+) -> Result<(Connection, EventQueue<WaylandState>, WaylandState)> {
+    let wayland_error = |err: std::io::Error| DesktopHostError::Wayland(err.to_string());
+    let guard = socket.try_clone().map_err(wayland_error)?;
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    let watchdog = std::thread::Builder::new()
+        .name("plasma-handshake".into())
+        .spawn(move || {
+            if matches!(
+                wait.recv_timeout(timeout),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+            ) {
+                let _ = guard.shutdown(std::net::Shutdown::Both);
+                return true;
+            }
+            false
+        })
+        .map_err(wayland_error)?;
+    let result = Connection::from_socket(socket)
+        .map_err(|err| DesktopHostError::Wayland(err.to_string()))
+        .and_then(init);
+    drop(done);
+    if watchdog.join().unwrap_or(false) {
+        return Err(DesktopHostError::Wayland(
+            "Plasma wallpaper compositor did not respond during startup".into(),
+        ));
+    }
+    result
 }
 
 fn is_plasma_socket(name: &str) -> bool {

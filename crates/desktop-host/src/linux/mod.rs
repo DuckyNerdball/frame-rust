@@ -42,6 +42,23 @@ pub use tray::{SystemTrayIcon, set_tray_wake_handler, take_tray_activation_token
 pub use unsupported::{EmbeddedAppWallpaper, Synthetic24h2Host};
 pub use window::WallpaperWindow;
 
+// A full AF_UNIX listen backlog is a failed connection attempt, not a reason to stall startup.
+fn connect_unix(path: &std::path::Path) -> std::io::Result<std::os::unix::net::UnixStream> {
+    use rustix::net::{self, AddressFamily, SocketAddrUnix, SocketFlags, SocketType};
+    use std::os::unix::net::UnixStream;
+
+    let fd = net::socket_with(
+        AddressFamily::UNIX,
+        SocketType::STREAM,
+        SocketFlags::NONBLOCK | SocketFlags::CLOEXEC,
+        None,
+    )?;
+    net::connect(&fd, &SocketAddrUnix::new(path)?)?;
+    let socket = UnixStream::from(fd);
+    socket.set_nonblocking(false)?;
+    Ok(socket)
+}
+
 /// Embedding strategy a Linux desktop host can use to place wallpaper windows behind the shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmbeddingMode {
