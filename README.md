@@ -147,7 +147,20 @@ Not on Linux yet: application wallpapers, one wallpaper stretched across display
 
 ### macOS
 
-There is a community port for Apple Silicon (macOS 14.2+), developed and maintained by [@ExorTek](https://github.com/ExorTek) in **[ExorTek/frame-rust-for-mac](https://github.com/ExorTek/frame-rust-for-mac)**. Download the DMG from its [releases](https://github.com/ExorTek/frame-rust-for-mac/releases) and report macOS issues there.
+There is a community port for macOS, developed and maintained by [@ExorTek](https://github.com/ExorTek) in **[ExorTek/frame-rust-for-mac](https://github.com/ExorTek/frame-rust-for-mac)**. Report macOS issues there.
+
+It needs macOS 14.2 or later on Apple Silicon (M1 or newer); Intel Macs are not supported. Scenes, video, pictures and GIFs, web wallpapers, Live2D and the Music wallpaper play there, with several displays, playlists, pause rules, the menu bar, Steam Workshop downloads and the updater.
+
+1. Get **`frame-rust-*-macos-arm64.dmg`** from the port's **[Releases](https://github.com/ExorTek/frame-rust-for-mac/releases/latest)**, open it and drag **Frame Rust** into **Applications**.
+2. The app is not notarized by Apple, so macOS blocks the first start. Click **Done**, then open **System Settings > Privacy & Security** and click **Open Anyway** next to the Frame Rust message. Or, in Terminal:
+
+   ```sh
+   xattr -dr com.apple.quarantine "/Applications/Frame Rust.app"
+   ```
+
+   This is needed once for each new version.
+
+Not on macOS yet: application (`.exe`) wallpapers, scene sound, video layers inside scenes, freeing scene memory while paused, the other online sources in Discover, and YouTube import. The port's [README](https://github.com/ExorTek/frame-rust-for-mac#readme) covers permissions, Steam sign-in and updating.
 
 ### Do I need Wallpaper Engine?
 
