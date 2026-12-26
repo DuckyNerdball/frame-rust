@@ -28,13 +28,14 @@ use windows::Win32::UI::Shell::{
 };
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetForegroundWindow,
-    GetLayeredWindowAttributes, GetWindow, GetWindowLongPtrW, GetWindowRect,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, LAYERED_WINDOW_ATTRIBUTES_FLAGS,
-    LWA_ALPHA, WS_DISABLED, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClassNameW,
+    GetForegroundWindow, GetLayeredWindowAttributes, GetShellWindow, GetWindow, GetWindowLongPtrW,
+    GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed,
+    LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, WS_DISABLED, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 #[cfg(windows)]
-use windows::core::{BOOL, PWSTR};
+use windows::core::{BOOL, PWSTR, w};
 
 use crate::monitor::{MonitorInfo, PixelRect};
 
@@ -518,11 +519,30 @@ const fn is_overlay_tool_style(ex_style: u32) -> bool {
     (ex_style & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0 | WS_EX_TRANSPARENT.0)) != 0
 }
 
+/// The top-level windows that are the desktop: the shell window, and on Windows 10 the `WorkerW`
+/// that carries the icons.
+#[cfg(windows)]
+fn desktop_windows() -> Vec<isize> {
+    // SAFETY: `GetShellWindow` returns the shell's desktop window or null.
+    let mut found = vec![unsafe { GetShellWindow() }.0 as isize];
+    let mut after = None;
+    // SAFETY: Static NUL-terminated class names; a stale handle only ends the walk.
+    while let Ok(worker) = unsafe { FindWindowExW(None, after, w!("WorkerW"), None) } {
+        // SAFETY: Read-only lookup of a child of the window just found.
+        if unsafe { FindWindowExW(Some(worker), None, w!("SHELLDLL_DefView"), None) }.is_ok() {
+            found.push(worker.0 as isize);
+        }
+        after = Some(worker);
+    }
+    found
+}
+
 /// The maximised windows as `(monitor, window)` pairs, topmost first.
 #[cfg(windows)]
 fn sample_maximized_windows(ignored_hwnds: &HashSet<isize>) -> Vec<(isize, isize)> {
     struct EnumCtx<'a> {
         ignored: &'a HashSet<isize>,
+        desktop: Vec<isize>,
         windows: Vec<(isize, isize)>,
     }
 
@@ -531,6 +551,13 @@ fn sample_maximized_windows(ignored_hwnds: &HashSet<isize>) -> Vec<(isize, isize
         let ctx = unsafe { &mut *(lparam.0 as *mut EnumCtx<'_>) };
         if hwnd.0.is_null() || ctx.ignored.contains(&(hwnd.0 as isize)) {
             return BOOL(1);
+        }
+
+        // Windows are listed from the front. "Show desktop" brings the desktop forward and
+        // leaves a fullscreen window as it was, so what follows the desktop is not seen (#117).
+        // SAFETY: Read-only visibility query on the enumerated window.
+        if ctx.desktop.contains(&(hwnd.0 as isize)) && unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            return BOOL(0);
         }
 
         // SAFETY: Read-only window visibility and minimized state checks.
@@ -623,6 +650,7 @@ fn sample_maximized_windows(ignored_hwnds: &HashSet<isize>) -> Vec<(isize, isize
 
     let mut ctx = EnumCtx {
         ignored: ignored_hwnds,
+        desktop: desktop_windows(),
         windows: Vec::new(),
     };
     // SAFETY: `ctx` lives on the stack for the duration of synchronous `EnumWindows`.
