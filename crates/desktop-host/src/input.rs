@@ -236,6 +236,7 @@ pub fn decode_raw_mouse(lparam: LPARAM) -> RawMouse {
 
 /// Top-level windows that make up the desktop. The wallpaper's own, and its stand-in in tests, are
 /// part of it.
+#[cfg(any(windows, test))]
 fn is_desktop_root(cls: &str) -> bool {
     matches!(cls, "Progman" | "WorkerW")
         || cls.starts_with("FrameRustWallpaperWindow")
