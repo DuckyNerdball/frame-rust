@@ -2178,6 +2178,21 @@ impl ParticleLayer {
                 let before = particles[seg_idx.saturating_sub(1)].pos;
                 let after = particles[(seg_idx + 2).min(last)].pos;
                 let step = 1.0 / ROPE_STEPS as f32;
+                // The ribbon turns evenly from the direction at one particle to that at the next,
+                // and narrows where they differ much, as in Wallpaper Engine's shader.
+                let facing = |t: f32| {
+                    let along = catmull_rom_direction(before, p0.pos, p1.pos, after, t);
+                    let length = along[0].hypot(along[1]);
+                    let segment = [p1.pos[0] - p0.pos[0], p1.pos[1] - p0.pos[1]];
+                    if length > 1e-3 {
+                        [along[0] / length, along[1] / length]
+                    } else {
+                        let length = segment[0].hypot(segment[1]).max(1e-3);
+                        [segment[0] / length, segment[1] / length]
+                    }
+                };
+                let (first, second) = (facing(0.0), facing(1.0));
+                let turned = |t: f32| [lerp(first[0], second[0], t), lerp(first[1], second[1], t)];
                 for part in 0..ROPE_STEPS {
                     let (from, to) = (part as f32 * step, (part + 1) as f32 * step);
                     let mid = (from + to) * 0.5;
@@ -2194,14 +2209,9 @@ impl ParticleLayer {
                     if (b[0] - a[0]).hypot(b[1] - a[1]) <= 1e-3 {
                         continue;
                     }
-                    let angle_at = |t: f32| {
-                        let along = catmull_rom_direction(before, p0.pos, p1.pos, after, t);
-                        if along[0].hypot(along[1]) > 1e-3 {
-                            along[1].atan2(along[0])
-                        } else {
-                            (b[1] - a[1]).atan2(b[0] - a[0])
-                        }
-                    };
+                    let (near, far) = (turned(from), turned(to));
+                    let w0 = w0 * near[0].hypot(near[1]).max(0.2);
+                    let w1 = w1 * far[0].hypot(far[1]).max(0.2);
                     let rgb: [f32; 3] =
                         std::array::from_fn(|i| lerp(p0.color[i], p1.color[i], mid));
                     let final_rgb = if let Some((c1, c2)) = self.user_color_blend {
@@ -2227,7 +2237,7 @@ impl ParticleLayer {
                         color_rgba: [final_rgb[0], final_rgb[1], final_rgb[2], inst_alpha],
                         // The quad takes its first V at its far end.
                         uv_rect: [base_uv[0], v_at(to), base_uv[2], v_at(from)],
-                        joint: [angle_at(from), angle_at(to)],
+                        joint: [near[1].atan2(near[0]), far[1].atan2(far[0])],
                     });
                 }
             }
@@ -2618,13 +2628,11 @@ impl ParticleLayer {
                         let k = ((u - t0) / (t1 - t0)).clamp(0.0, 1.0);
                         // Wallpaper Engine applies the object's size override once more in this
                         // operator, also while its value is 1: an override of 0.45 draws at 0.2,
-                        // one of 2 at 4. Measured, and wallpapers are tuned to it. Measured for
-                        // sprites and sprite trails only; ropes are left as they were.
+                        // one of 2 at 4. Measured, and wallpapers are tuned to it: the ropes of
+                        // 3598808038 are that thick there. Rope trails were not measured.
                         let again = match self.renderer_kind {
-                            RendererKind::Sprite | RendererKind::SpriteTrail { .. } => {
-                                self.size_mult
-                            }
-                            RendererKind::Rope | RendererKind::RopeTrail { .. } => 1.0,
+                            RendererKind::RopeTrail { .. } => 1.0,
+                            _ => self.size_mult,
                         };
                         p.size *= (v0 + (v1 - v0) * k) * again;
                     }
@@ -2639,11 +2647,13 @@ impl ParticleLayer {
                     "colorchange" => {
                         let t0 = op.get_f32("starttime").unwrap_or(0.0);
                         let t1 = op.get_f32("endtime").unwrap_or(1.0).max(t0 + 1e-4);
-                        let c0 = op.get_color_rgb("startvalue").unwrap_or(p.base_color);
-                        let c1 = op.get_color_rgb("endvalue").unwrap_or(p.base_color);
+                        // Multiplies the colour of the particle, as `sizechange` does its size: the
+                        // black ropes of 3598808038 stay black in Wallpaper Engine.
+                        let c0 = op.get_color_rgb("startvalue").unwrap_or([1.0; 3]);
+                        let c1 = op.get_color_rgb("endvalue").unwrap_or([1.0; 3]);
                         let k = ((u - t0) / (t1 - t0)).clamp(0.0, 1.0);
                         for i in 0..3 {
-                            p.color[i] = c0[i] + (c1[i] - c0[i]) * k;
+                            p.color[i] *= c0[i] + (c1[i] - c0[i]) * k;
                         }
                     }
                     "oscillatealpha" => {
@@ -3026,11 +3036,7 @@ impl ParticleLayer {
                         } else {
                             pmin
                         };
-                        let t = sim_time * timescale + phase;
-                        // Smooth time-coherent curl oscillation around that direction so
-                        // rope/vapor streams sway gently rather than scattering or kinking.
-                        let wave = (t * 0.35).sin() * 0.70 + (t * 0.65 + 1.3).sin() * 0.30;
-                        base_ang + wave * scale * 0.90
+                        base_ang + velocity_turn(sim_time * timescale, phase) * scale
                     };
                     vel[0] += ang.cos() * spd;
                     vel[1] += ang.sin() * spd;
@@ -3146,6 +3152,14 @@ fn keep_distance(pos: &mut [f32; 3], center: [f32; 3], distance: f32) {
     if now > 1e-3 {
         *pos = std::array::from_fn(|i| center[i] + from_center[i] * distance / now);
     }
+}
+
+/// Angle that `turbulentvelocityrandom` turns its direction by at `time` (with a `scale` of 1).
+/// It changes with time, so that particles born one after another draw a curling line. Measured in
+/// Wallpaper Engine: up to about a quarter turn to each side, around once a second.
+fn velocity_turn(time: f32, phase: f32) -> f32 {
+    let t = time + phase;
+    ((t * 5.2).sin() * 0.85 + (t * 8.9 + 1.3).sin() * 0.15) * std::f32::consts::FRAC_PI_2
 }
 
 /// How many times its size a `spritetrail` particle is long, as Wallpaper Engine's shader has it.
@@ -3546,6 +3560,18 @@ mod tests {
         assert!(quarter[1] < 0.25 && quarter[0] > 1.0);
         assert_eq!(instance_capacity(RendererKind::Rope, 10), 10 * ROPE_STEPS);
         assert_eq!(instance_capacity(RendererKind::Sprite, 0), 1);
+    }
+
+    #[test]
+    fn the_initial_direction_swings_within_a_quarter_turn() {
+        let turns: Vec<f32> = (0..200)
+            .map(|i| velocity_turn(i as f32 * 0.02, 0.0))
+            .collect();
+        let (low, high) = turns
+            .iter()
+            .fold((0.0f32, 0.0f32), |(l, h), &t| (l.min(t), h.max(t)));
+        assert!(low < -1.2 && high > 1.2, "{low} {high}");
+        assert!(low >= -std::f32::consts::FRAC_PI_2 && high <= std::f32::consts::FRAC_PI_2);
     }
 
     #[test]
