@@ -1332,7 +1332,58 @@
     });
   }
 
+  // The source, filters and sort picked in Discover. The window is destroyed when it goes to the
+  // tray, so they are kept in the web view's storage (#198). The search text is not.
+  const DISCOVER_KEY = "frame-rust.discover";
+  const DISCOVER_SELECTS = ["ws-sort", "ext-sort", "ext-res"];
+
+  function saveDiscoverChoices() {
+    const f = state.workshop.filters;
+    const selects = {};
+    for (const id of DISCOVER_SELECTS) selects[id] = document.getElementById(id).value;
+    try {
+      localStorage.setItem(DISCOVER_KEY, JSON.stringify({
+        source: state.discoverSource,
+        filters: { ...f, types: [...f.types], genres: [...f.genres] },
+        selects,
+        extHideAnime: document.getElementById("ext-hide-anime").checked,
+      }));
+    } catch (_) {
+      // Storage can be unavailable; the choices then last as long as the window.
+    }
+  }
+
+  function restoreDiscoverChoices() {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(DISCOVER_KEY));
+    } catch (_) {}
+    if (!saved || typeof saved !== "object") return;
+    const sources = ["workshop", ...EXTERNAL_SOURCE_KEYS, "free"];
+    if (sources.includes(saved.source)) state.discoverSource = saved.source;
+    const f = state.workshop.filters;
+    const old = saved.filters || {};
+    for (const key of ["approved", "audio", "customizable", "hideAnime"]) f[key] = old[key] === true;
+    for (const key of ["rating", "resolution"]) {
+      if (typeof old[key] === "string") f[key] = old[key];
+    }
+    for (const key of ["types", "genres"]) {
+      if (Array.isArray(old[key])) f[key] = new Set(old[key]);
+    }
+    document.getElementById("ws-f-approved").checked = f.approved;
+    document.getElementById("ws-f-audio").checked = f.audio;
+    document.getElementById("ws-f-custom").checked = f.customizable;
+    document.getElementById("ws-f-hide-anime").checked = f.hideAnime;
+    document.getElementById("ext-hide-anime").checked = saved.extHideAnime === true;
+    for (const id of DISCOVER_SELECTS) {
+      const select = document.getElementById(id);
+      const value = (saved.selects || {})[id];
+      if ([...select.options].some((o) => o.value === value)) select.value = value;
+    }
+  }
+
   function fetchWorkshop(fresh) {
+    saveDiscoverChoices();
     const f = state.workshop.filters;
     const extraTags = [];
     if (f.approved) extraTags.push("Approved");
@@ -1537,6 +1588,7 @@
   }
 
   function fetchExternalSource(src, fresh) {
+    saveDiscoverChoices();
     const ext = state.external[src];
     if (!ext) return;
     ext.search = src === "wallsflow" ? "" : document.getElementById("ws-search-input").value.trim();
@@ -1591,6 +1643,7 @@
     }
 
     state.discoverSource = next;
+    saveDiscoverChoices();
     document.querySelectorAll("#discover-source-pivot .win-seg").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.discoverSrc === next);
     });
@@ -5533,6 +5586,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    restoreDiscoverChoices();
     captureI18nDefaults();
     wireEvents();
     wireNetworkMonitor();

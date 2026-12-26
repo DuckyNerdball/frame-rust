@@ -4704,11 +4704,12 @@ impl SceneRenderer {
             let rt_size = fitted
                 .as_ref()
                 .map_or_else(|| (rt_w, rt_h).into(), FittedTargets::size);
-            let brightness = obj
-                .brightness
-                .as_ref()
-                .and_then(|d| dynamic_to_f32(d, &user_props))
-                .unwrap_or(1.0);
+            let brightness = layer_brightness(
+                mat_pass.shader.as_deref(),
+                obj.brightness
+                    .as_ref()
+                    .and_then(|d| dynamic_to_f32(d, &user_props)),
+            );
             let alpha = obj
                 .alpha
                 .as_ref()
@@ -10808,6 +10809,15 @@ fn mark_switched_effects(objects: &mut [SceneObject]) {
     }
 }
 
+/// The brightness a layer is drawn with. A solid colour layer is drawn by the `flat` shader, which
+/// has no brightness: Wallpaper Engine shows its colour in full even where the object says 0.
+fn layer_brightness(shader: Option<&str>, brightness: Option<f32>) -> f32 {
+    if shader.is_some_and(|s| s.eq_ignore_ascii_case("flat")) {
+        return 1.0;
+    }
+    brightness.unwrap_or(1.0)
+}
+
 /// Whether an effect is drawn, now or when a script shows it.
 fn effect_is_used(effect: &SceneEffect, user_props: &BTreeMap<String, Value>) -> bool {
     let is_scripted = effect
@@ -14975,6 +14985,13 @@ fn dynamic_to_vec3(dv: &DynamicValue, user_props: &BTreeMap<String, Value>) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_solid_colour_layer_has_no_brightness() {
+        assert_eq!(layer_brightness(Some("flat"), Some(0.0)), 1.0);
+        assert_eq!(layer_brightness(Some("genericimage2"), Some(0.5)), 0.5);
+        assert_eq!(layer_brightness(None, None), 1.0);
+    }
 
     #[test]
     fn a_layer_bound_to_sliders_keeps_its_place() {
