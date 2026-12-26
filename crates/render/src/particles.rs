@@ -2647,11 +2647,13 @@ impl ParticleLayer {
                     "colorchange" => {
                         let t0 = op.get_f32("starttime").unwrap_or(0.0);
                         let t1 = op.get_f32("endtime").unwrap_or(1.0).max(t0 + 1e-4);
-                        let c0 = op.get_color_rgb("startvalue").unwrap_or(p.base_color);
-                        let c1 = op.get_color_rgb("endvalue").unwrap_or(p.base_color);
+                        // Multiplies the colour of the particle, as `sizechange` does its size: the
+                        // black ropes of 3598808038 stay black in Wallpaper Engine.
+                        let c0 = op.get_color_rgb("startvalue").unwrap_or([1.0; 3]);
+                        let c1 = op.get_color_rgb("endvalue").unwrap_or([1.0; 3]);
                         let k = ((u - t0) / (t1 - t0)).clamp(0.0, 1.0);
                         for i in 0..3 {
-                            p.color[i] = c0[i] + (c1[i] - c0[i]) * k;
+                            p.color[i] *= c0[i] + (c1[i] - c0[i]) * k;
                         }
                     }
                     "oscillatealpha" => {
