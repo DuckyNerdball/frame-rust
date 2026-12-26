@@ -735,6 +735,7 @@
   "net.total": "Red: {bytes}",
   "prop.backgroundColor": "Color de fondo",
   "prop.backgroundImage": "Imagen de fondo",
+  "prop.schemeColor": "Esquema de color",
   "source.imported": "Importado",
   "toast.displaySettingsFailed": "No se pudo abrir la configuración de pantalla: {error}",
   "toast.sourceUnavailable": "{source} no está disponible en este momento",
