@@ -8,7 +8,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use rustix::net::{self, AddressFamily, SocketAddrUnix, SocketFlags, SocketType};
 use serde::Deserialize;
 
 use super::signals::{AppIdentity, FocusedWindow, MonitorWindows, ShellState};
@@ -130,20 +129,6 @@ pub(crate) fn socket_directory() -> Option<PathBuf> {
     Some(runtime.join("hypr").join(signature))
 }
 
-// A full AF_UNIX listen backlog is a failed connection attempt, not a reason to stall the watcher.
-fn connect(path: &Path) -> io::Result<UnixStream> {
-    let fd = net::socket_with(
-        AddressFamily::UNIX,
-        SocketType::STREAM,
-        SocketFlags::NONBLOCK | SocketFlags::CLOEXEC,
-        None,
-    )?;
-    net::connect(&fd, &SocketAddrUnix::new(path)?)?;
-    let socket = UnixStream::from(fd);
-    socket.set_nonblocking(false)?;
-    Ok(socket)
-}
-
 fn query(path: &Path) -> Option<ShellState> {
     parse_snapshot(&query_bytes(path, SNAPSHOT_REQUEST, MAX_RESPONSE_BYTES)?)
 }
@@ -161,7 +146,7 @@ pub(crate) fn query_cursor(path: &Path) -> Option<(i32, i32)> {
 }
 
 fn query_bytes(path: &Path, request: &[u8], max_size: usize) -> Option<Vec<u8>> {
-    let mut socket = connect(path).ok()?;
+    let mut socket = super::connect_unix(path).ok()?;
     socket.set_write_timeout(Some(IO_TIMEOUT)).ok()?;
     socket.write_all(request).ok()?;
     let deadline = Instant::now() + IO_TIMEOUT;
@@ -261,7 +246,7 @@ fn watch(directory: &Path, cache: &Cache, stop: &AtomicBool) {
     let command_path = directory.join(".socket.sock");
     let event_path = directory.join(".socket2.sock");
     while !stop.load(Ordering::Acquire) {
-        if let Ok(mut events) = connect(&event_path)
+        if let Ok(mut events) = super::connect_unix(&event_path)
             && events.set_read_timeout(Some(IO_TIMEOUT)).is_ok()
         {
             watch_connected(&command_path, &mut events, cache, stop);
