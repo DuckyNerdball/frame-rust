@@ -264,6 +264,7 @@
   - The answer to GNOME's global shortcut question is kept either way.
 
 ## Next Up
+- **`brightness` on image layers**: in test scenes Wallpaper Engine drew a textured layer the same with brightness 0, 0.5 and 1 (scene versions 1 and 5, HDR on and off). Only solid layers are changed so far (#197); check real wallpapers before changing images.
 - **Keyboard input for web wallpapers** (#111): keys such as `S` do not reach a wallpaper on the desktop, only the mouse does. The owner wants it later. It needs a keyboard listener, so limit it to when the desktop has the focus and weigh antivirus suspicion (#148).
 - **Scene music of `3861480883`** (#157): only the sound effects were reported to play; not tested here (not installed). The issue is closed until the reporter says it persists.
 1. **Wallpaper Engine Playlist Import** (requested by Reddit user): parse WE `config.json` (`<user>.general.playlists` and active monitor `wallpaperconfig.selectedwallpapers.*.playlist`), match item paths (`scene.pkg` / `project.json` / media / folder + Workshop ID fallback) to our library, carry over rotation delay & shuffle settings, and add a 1-click **Import from Wallpaper Engine** button in the Playlists UI.
