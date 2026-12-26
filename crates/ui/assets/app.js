@@ -144,6 +144,8 @@
   const PROP_LABEL_KEYS = {
     "Background Color": "prop.backgroundColor",
     "Background Image": "prop.backgroundImage",
+    // Wallpaper Engine built-in key, turned into words by `readable_label` in ipc.rs.
+    "Scheme color": "prop.schemeColor",
   };
 
   function propLabel(value) {

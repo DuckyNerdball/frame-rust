@@ -718,6 +718,7 @@
   "net.total": "الشبكة: {bytes}",
   "prop.backgroundColor": "لون الخلفية",
   "prop.backgroundImage": "صورة الخلفية",
+  "prop.schemeColor": "نظام الألوان",
   "source.imported": "مستورد",
   "toast.displaySettingsFailed": "تعذّر فتح إعدادات العرض: {error}",
   "toast.sourceUnavailable": "{source} غير متاح حاليًا",

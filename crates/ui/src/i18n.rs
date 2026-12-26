@@ -170,4 +170,20 @@ mod tests {
             "zh-CN catalog missing keys from Turkish: {missing:?}"
         );
     }
+
+    #[test]
+    fn every_catalog_names_the_wallpaper_engine_property_keys() {
+        for (language, catalog) in [
+            ("zh-CN", zh_cn_catalog()),
+            ("tr", tr_catalog()),
+            ("es", es_catalog()),
+            ("ar", ar_catalog()),
+            ("ru", ru_catalog()),
+        ] {
+            assert!(
+                catalog.contains_key("prop.schemeColor"),
+                "{language} catalog misses prop.schemeColor"
+            );
+        }
+    }
 }

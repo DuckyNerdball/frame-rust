@@ -346,6 +346,7 @@
   "preset.ultra": "超高",
   "prop.backgroundColor": "背景颜色",
   "prop.backgroundImage": "背景图片",
+  "prop.schemeColor": "配色方案",
   "rating.all": "全部",
   "rating.everyone": "全年龄",
   "rating.mature": "成人",
