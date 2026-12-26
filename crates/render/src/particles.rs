@@ -42,6 +42,7 @@ struct InstIn {
     @location(1) axis_size: vec4<f32>,    // xy = unit up basis (sin, cos), z = width, w = height
     @location(2) color_rgba: vec4<f32>,   // rgba
     @location(3) uv_rect: vec4<f32>,      // u0, v0, u1, v1
+    @location(4) joint: vec2<f32>,        // rope: direction at each end, in radians
 };
 
 struct VsOut {
@@ -87,27 +88,21 @@ fn vs_main(@builtin(vertex_index) vid: u32, inst: InstIn) -> VsOut {
         );
         world_pos = (u.model * vec4<f32>(local_pos, 1.0)).xyz;
     } else {
-        let world_center = (u.model * vec4<f32>(inst.pos_rot.xyz, 1.0)).xyz;
-        let m0 = u.model[0].xy;
-        let m1 = u.model[1].xy;
-        let raw_dir = m0 * inst.axis_size.x + m1 * inst.axis_size.y;
-        let dir_len = length(raw_dir);
-        let dir = select(inst.axis_size.xy, raw_dir / dir_len, dir_len > 1e-5);
+        // A piece of a ribbon from `pos_rot.xy` to `axis_size.xy`. Each end is turned to the
+        // direction of the curve there, so that neighbouring pieces share their edge.
+        let at_end = c.y > 0.0;
+        let point = select(inst.pos_rot.xy, inst.axis_size.xy, at_end);
+        let angle = select(inst.joint.x, inst.joint.y, at_end);
+        let center = (u.model * vec4<f32>(point, inst.pos_rot.z, 1.0)).xyz;
+        let raw_dir = u.model[0].xy * cos(angle) + u.model[1].xy * sin(angle);
+        let dir = raw_dir / max(length(raw_dir), 1e-5);
         let z_len = length(u.model[2].xyz);
         let quad_scale = select(1.0, z_len, z_len > 1e-5);
-        let len_scale = select(quad_scale, dir_len, dir_len > 1e-5);
-        // For tapered `rope` segments (`pos_rot.w = 2.0 + w1 / w0`), interpolate width smoothly
-        // from `w0` at the base (`c.y = -0.5`) to `w1` at the tip (`c.y = +0.5`) so consecutive
-        // segments join seamlessly with zero staircase steps.
-        let rope_taper = max(inst.pos_rot.w - 2.0, 0.0);
-        let seg_width = inst.axis_size.z * mix(1.0, rope_taper, c.y + 0.5);
+        // `pos_rot.w = 2.0 + w1 / w0`: the width runs from `w0` to `w1`.
+        let taper = select(1.0, max(inst.pos_rot.w - 2.0, 0.0), at_end);
         let right = vec2<f32>(dir.y, -dir.x);
-        let offset_2d = right * (c.x * seg_width * quad_scale) + dir * (c.y * inst.axis_size.w * len_scale);
-        world_pos = vec3<f32>(
-            world_center.x + offset_2d.x,
-            world_center.y + offset_2d.y,
-            world_center.z,
-        );
+        let side = right * (c.x * inst.axis_size.z * taper * quad_scale);
+        world_pos = vec3<f32>(center.xy + side, center.z);
     }
 
     var out: VsOut;
@@ -161,6 +156,7 @@ struct InstIn {
     @location(1) axis_size: vec4<f32>,
     @location(2) color_rgba: vec4<f32>,
     @location(3) uv_rect: vec4<f32>,
+    @location(4) joint: vec2<f32>,
 };
 
 struct VsOut {
@@ -200,6 +196,7 @@ fn vs_main(@builtin(vertex_index) vid: u32, inst: InstIn) -> VsOut {
     let dir = select(local_up, raw_dir / dir_len, dir_len > 1e-5);
     let is_rope = inst.pos_rot.w >= 1.5;
     var right: vec2<f32>;
+    var tangent = dir;
     var world_pos: vec3<f32>;
     if (!is_rope) {
         // As for plain particles: the whole quad goes through the object's transform.
@@ -210,16 +207,18 @@ fn vs_main(@builtin(vertex_index) vid: u32, inst: InstIn) -> VsOut {
         let local_pos = vec3<f32>(inst.pos_rot.xy + local_offset, inst.pos_rot.z);
         world_pos = (u.model * vec4<f32>(local_pos, 1.0)).xyz;
     } else {
-        // Tapered rope segments (`pos_rot.w = 2.0 + w1 / w0`): the width runs from `w0` to `w1`.
-        let world_center = (u.model * vec4<f32>(inst.pos_rot.xyz, 1.0)).xyz;
+        // As in the plain shader: a piece of a ribbon with its ends turned along the curve.
+        let at_end = c.y > 0.0;
+        let point = select(inst.pos_rot.xy, inst.axis_size.xy, at_end);
+        let angle = select(inst.joint.x, inst.joint.y, at_end);
+        let center = (u.model * vec4<f32>(point, inst.pos_rot.z, 1.0)).xyz;
+        let raw_tangent = m0 * cos(angle) + m1 * sin(angle);
+        tangent = raw_tangent / max(length(raw_tangent), 1e-5);
         let z_len = length(u.model[2].xyz);
         let quad_scale = select(1.0, z_len, z_len > 1e-5);
-        let len_scale = select(quad_scale, dir_len, dir_len > 1e-5);
-        let rope_taper = max(inst.pos_rot.w - 2.0, 0.0);
-        let seg_width = inst.axis_size.z * mix(1.0, rope_taper, c.y + 0.5);
-        right = vec2<f32>(dir.y, -dir.x);
-        let offset_2d = right * (c.x * seg_width * quad_scale) + dir * (c.y * inst.axis_size.w * len_scale);
-        world_pos = vec3<f32>(world_center.x + offset_2d.x, world_center.y + offset_2d.y, world_center.z);
+        let taper = select(1.0, max(inst.pos_rot.w - 2.0, 0.0), at_end);
+        right = vec2<f32>(tangent.y, -tangent.x);
+        world_pos = vec3<f32>(center.xy + right * (c.x * inst.axis_size.z * taper * quad_scale), center.z);
     }
 
     let clip = u.vp * vec4<f32>(world_pos, 1.0);
@@ -232,7 +231,7 @@ fn vs_main(@builtin(vertex_index) vid: u32, inst: InstIn) -> VsOut {
         mix(inst.uv_rect.y, inst.uv_rect.w, uv01.y),
     );
     out.color = inst.color_rgba * u.tint;
-    out.tangents = vec4<f32>(right.x, right.y, dir.x, dir.y);
+    out.tangents = vec4<f32>(right.x, right.y, tangent.x, tangent.y);
     return out;
 }
 
@@ -303,6 +302,8 @@ struct ParticleInstance {
     axis_size: [f32; 4],
     color_rgba: [f32; 4],
     uv_rect: [f32; 4],
+    /// `rope` only: direction of the ribbon at each end of the piece, as angles.
+    joint: [f32; 2],
 }
 
 impl ParticleInstance {
@@ -330,11 +331,16 @@ impl ParticleInstance {
                 offset: 48,
                 shader_location: 3,
             },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x2,
+                offset: 64,
+                shader_location: 4,
+            },
         ],
     };
 
     fn slice_as_bytes(items: &[Self]) -> &[u8] {
-        // SAFETY: `ParticleInstance` is `#[repr(C)]` containing strictly `[f32; 4]` arrays.
+        // SAFETY: `ParticleInstance` is `#[repr(C)]` containing strictly `f32` arrays.
         unsafe {
             std::slice::from_raw_parts(items.as_ptr().cast::<u8>(), std::mem::size_of_val(items))
         }
@@ -1592,7 +1598,8 @@ impl ParticleLayer {
 
         let instance_buffer = gpu.device().create_buffer(&wgpu::BufferDescriptor {
             label: Some(&format!("particle-inst-{name}")),
-            size: (max_count.max(1) * size_of::<ParticleInstance>()) as u64,
+            size: (instance_capacity(renderer_kind, max_count) * size_of::<ParticleInstance>())
+                as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -1868,7 +1875,8 @@ impl ParticleLayer {
         });
         let instance_buffer = gpu.device().create_buffer(&wgpu::BufferDescriptor {
             label: Some(&format!("particle-dyn-inst-{name}")),
-            size: (self.max_count.max(1) * size_of::<ParticleInstance>()) as u64,
+            size: (instance_capacity(self.renderer_kind, self.max_count)
+                * size_of::<ParticleInstance>()) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -2163,62 +2171,65 @@ impl ParticleLayer {
             } else {
                 self.default_uv_rect
             };
-            let seg_count = particles.len().saturating_sub(1).max(1) as f32;
-            for (seg_idx, pair) in particles.windows(2).enumerate() {
-                let (p0, p1) = (&pair[0], &pair[1]);
-                let alpha = (p0.alpha + p1.alpha) * 0.5;
-                // In WE's `rope` renderer, `size` is the ribbon radius (half-width), so each end
-                // spans `w0 = 2 * p0.size` -> `w1 = 2 * p1.size` as a smoothly tapered trapezoid.
-                // Note: `particles` is ordered oldest-first (`p0` older/tip, `p1` newer/base),
-                // and `dir` points `p0 -> p1` (`c.y = -0.5` is `p0`, `c.y = +0.5` is `p1`).
-                let w0 = (p0.size * 1.4).max(1e-3);
-                let w1 = (p1.size * 1.4).max(0.0);
-                if alpha <= 0.001 || (w0 <= 1e-3 && w1 <= 1e-3) {
-                    continue;
+            let last = particles.len().saturating_sub(1);
+            let seg_count = last.max(1) as f32;
+            for seg_idx in 0..last {
+                let (p0, p1) = (&particles[seg_idx], &particles[seg_idx + 1]);
+                let before = particles[seg_idx.saturating_sub(1)].pos;
+                let after = particles[(seg_idx + 2).min(last)].pos;
+                let step = 1.0 / ROPE_STEPS as f32;
+                for part in 0..ROPE_STEPS {
+                    let (from, to) = (part as f32 * step, (part + 1) as f32 * step);
+                    let mid = (from + to) * 0.5;
+                    let alpha = lerp(p0.alpha, p1.alpha, mid);
+                    // Width of the ribbon at each end, as measured in Wallpaper Engine: the size
+                    // of the particle. `particles` is oldest first, so `from` is the older end.
+                    let w0 = lerp(p0.size, p1.size, from).max(1e-3);
+                    let w1 = lerp(p0.size, p1.size, to).max(0.0);
+                    if alpha <= 0.001 || (w0 <= 1e-3 && w1 <= 1e-3) {
+                        continue;
+                    }
+                    let a = catmull_rom(before, p0.pos, p1.pos, after, from);
+                    let b = catmull_rom(before, p0.pos, p1.pos, after, to);
+                    if (b[0] - a[0]).hypot(b[1] - a[1]) <= 1e-3 {
+                        continue;
+                    }
+                    let angle_at = |t: f32| {
+                        let along = catmull_rom_direction(before, p0.pos, p1.pos, after, t);
+                        if along[0].hypot(along[1]) > 1e-3 {
+                            along[1].atan2(along[0])
+                        } else {
+                            (b[1] - a[1]).atan2(b[0] - a[0])
+                        }
+                    };
+                    let rgb: [f32; 3] =
+                        std::array::from_fn(|i| lerp(p0.color[i], p1.color[i], mid));
+                    let final_rgb = if let Some((c1, c2)) = self.user_color_blend {
+                        let t = rgb[0].clamp(0.0, 1.0);
+                        std::array::from_fn(|i| lerp(c1[i], c2[i], t))
+                    } else {
+                        rgb
+                    };
+                    let inst_alpha = if self.user_color_blend.is_some() {
+                        alpha * 0.5
+                    } else {
+                        alpha
+                    };
+                    // V runs along the whole rope, so beam textures stay solid across the joints
+                    // and only fade at its ends.
+                    let v_at = |t: f32| {
+                        base_uv[1] + (base_uv[3] - base_uv[1]) * (seg_idx as f32 + t) / seg_count
+                    };
+                    let taper = (w1 / w0).clamp(0.0, 8.0);
+                    scratch_instances.push(ParticleInstance {
+                        pos_rot: [a[0], a[1], (a[2] + b[2]) * 0.5, 2.0 + taper],
+                        axis_size: [b[0], b[1], w0, 0.0],
+                        color_rgba: [final_rgb[0], final_rgb[1], final_rgb[2], inst_alpha],
+                        // The quad takes its first V at its far end.
+                        uv_rect: [base_uv[0], v_at(to), base_uv[2], v_at(from)],
+                        joint: [angle_at(from), angle_at(to)],
+                    });
                 }
-                let dx_raw = p1.pos[0] - p0.pos[0];
-                let dy_raw = p1.pos[1] - p0.pos[1];
-                let seg_len = (dx_raw * dx_raw + dy_raw * dy_raw).sqrt();
-                if seg_len <= 1e-3 {
-                    continue;
-                }
-                let (dir_x, dir_y) = (dx_raw / seg_len, dy_raw / seg_len);
-                let mid_x = (p0.pos[0] + p1.pos[0]) * 0.5;
-                let mid_y = (p0.pos[1] + p1.pos[1]) * 0.5;
-                let mid_z = (p0.pos[2] + p1.pos[2]) * 0.5;
-                let avg_rgb = [
-                    (p0.color[0] + p1.color[0]) * 0.5,
-                    (p0.color[1] + p1.color[1]) * 0.5,
-                    (p0.color[2] + p1.color[2]) * 0.5,
-                ];
-                let final_rgb = if let Some((c1, c2)) = self.user_color_blend {
-                    let t = avg_rgb[0].clamp(0.0, 1.0);
-                    [
-                        c1[0] + (c2[0] - c1[0]) * t,
-                        c1[1] + (c2[1] - c1[1]) * t,
-                        c1[2] + (c2[2] - c1[2]) * t,
-                    ]
-                } else {
-                    avg_rgb
-                };
-                let inst_alpha = if self.user_color_blend.is_some() {
-                    alpha * 0.5
-                } else {
-                    alpha
-                };
-                // Slice V continuously along the full rope (`0..1` end-to-end) so beam textures
-                // stay solid across internal joints and only fade smoothly at the rope endpoints.
-                let t0 = seg_idx as f32 / seg_count;
-                let t1 = (seg_idx + 1) as f32 / seg_count;
-                let v0 = base_uv[1] + (base_uv[3] - base_uv[1]) * t0;
-                let v1 = base_uv[1] + (base_uv[3] - base_uv[1]) * t1;
-                let taper = (w1 / w0).clamp(0.0, 8.0);
-                scratch_instances.push(ParticleInstance {
-                    pos_rot: [mid_x, mid_y, mid_z, 2.0 + taper],
-                    axis_size: [dir_x, dir_y, w0, seg_len * 1.04],
-                    color_rgba: [final_rgb[0], final_rgb[1], final_rgb[2], inst_alpha],
-                    uv_rect: [base_uv[0], v0, base_uv[2], v1],
-                });
             }
         } else {
             // Only a perspective projection divides by the depth.
@@ -2349,11 +2360,14 @@ impl ParticleLayer {
                     axis_size: [dir_x, dir_y, width, height],
                     color_rgba: [final_rgb[0], final_rgb[1], final_rgb[2], inst_alpha],
                     uv_rect,
+                    joint: [0.0; 2],
                 });
             }
         }
 
-        let count = scratch_instances.len().min(self.max_count);
+        let count = scratch_instances
+            .len()
+            .min(instance_capacity(self.renderer_kind, self.max_count));
         if count > 0 {
             gpu.queue().write_buffer(
                 &self.instance_buffer,
@@ -2572,9 +2586,12 @@ impl ParticleLayer {
                         let drag = op.get_f32("drag").unwrap_or(0.0).max(0.0);
                         let damp = (1.0 - drag * motion_dt).clamp(0.0, 1.0);
                         #[allow(clippy::needless_range_loop)]
+                        // Move, then slow down: the other way round, a particle with drag
+                        // stopped earlier the longer the step was.
                         for i in 0..3 {
-                            p.vel[i] = (p.vel[i] + grav[i] * motion_dt) * damp;
+                            p.vel[i] += grav[i] * motion_dt;
                             p.pos[i] += p.vel[i] * motion_dt;
+                            p.vel[i] *= damp;
                         }
                         if let Some((center, distance)) = p.orbit {
                             keep_distance(&mut p.pos, center, distance);
@@ -3196,6 +3213,43 @@ fn parse_emitters(entries: &[ParticleEntry]) -> Vec<EmitterKind> {
     out
 }
 
+/// Pieces that each segment of a `rope` is drawn in, along a curve through the particles.
+const ROPE_STEPS: usize = 4;
+
+/// Instances that one system can need in a frame.
+fn instance_capacity(kind: RendererKind, max_count: usize) -> usize {
+    let per_particle = if matches!(kind, RendererKind::Rope) {
+        ROPE_STEPS
+    } else {
+        1
+    };
+    max_count.max(1) * per_particle
+}
+
+fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+/// Point at `t` (0 to 1) of the Catmull-Rom curve from `b` to `c`, with `a` and `d` around them.
+fn catmull_rom(a: [f32; 3], b: [f32; 3], c: [f32; 3], d: [f32; 3], t: f32) -> [f32; 3] {
+    let (t2, t3) = (t * t, t * t * t);
+    std::array::from_fn(|i| {
+        0.5 * (2.0 * b[i]
+            + (c[i] - a[i]) * t
+            + (2.0 * a[i] - 5.0 * b[i] + 4.0 * c[i] - d[i]) * t2
+            + (3.0 * b[i] - a[i] - 3.0 * c[i] + d[i]) * t3)
+    })
+}
+
+/// Direction of that curve at `t`.
+fn catmull_rom_direction(a: [f32; 3], b: [f32; 3], c: [f32; 3], d: [f32; 3], t: f32) -> [f32; 3] {
+    std::array::from_fn(|i| {
+        0.5 * ((c[i] - a[i])
+            + 2.0 * (2.0 * a[i] - 5.0 * b[i] + 4.0 * c[i] - d[i]) * t
+            + 3.0 * (3.0 * b[i] - a[i] - 3.0 * c[i] + d[i]) * t * t)
+    })
+}
+
 fn parse_renderer(entries: &[ParticleEntry]) -> RendererKind {
     for r in entries {
         if r.name.eq_ignore_ascii_case("spritetrail") {
@@ -3474,6 +3528,24 @@ mod tests {
             speed = [-pos[1] * 12.5, pos[0] * 12.5, 0.0];
         }
         assert!((length3(pos) - 200.0).abs() < 0.01, "{pos:?}");
+    }
+
+    #[test]
+    fn a_rope_curves_through_its_particles() {
+        let (a, b, c, d) = ([0.0; 3], [1.0, 0.0, 0.0], [2.0, 1.0, 0.0], [3.0, 1.0, 0.0]);
+        assert_eq!(catmull_rom(a, b, c, d, 0.0), b);
+        assert_eq!(catmull_rom(a, b, c, d, 1.0), c);
+        // The pieces on both sides of a particle leave it in the same direction.
+        let e = [4.0, 0.0, 0.0];
+        assert_eq!(
+            catmull_rom_direction(a, b, c, d, 1.0),
+            catmull_rom_direction(b, c, d, e, 0.0)
+        );
+        // Between them it bends towards where the neighbours lead.
+        let quarter = catmull_rom(a, b, c, d, 0.25);
+        assert!(quarter[1] < 0.25 && quarter[0] > 1.0);
+        assert_eq!(instance_capacity(RendererKind::Rope, 10), 10 * ROPE_STEPS);
+        assert_eq!(instance_capacity(RendererKind::Sprite, 0), 1);
     }
 
     #[test]
