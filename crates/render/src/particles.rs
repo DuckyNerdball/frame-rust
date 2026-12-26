@@ -2178,6 +2178,21 @@ impl ParticleLayer {
                 let before = particles[seg_idx.saturating_sub(1)].pos;
                 let after = particles[(seg_idx + 2).min(last)].pos;
                 let step = 1.0 / ROPE_STEPS as f32;
+                // The ribbon turns evenly from the direction at one particle to that at the next,
+                // and narrows where they differ much, as in Wallpaper Engine's shader.
+                let facing = |t: f32| {
+                    let along = catmull_rom_direction(before, p0.pos, p1.pos, after, t);
+                    let length = along[0].hypot(along[1]);
+                    let segment = [p1.pos[0] - p0.pos[0], p1.pos[1] - p0.pos[1]];
+                    if length > 1e-3 {
+                        [along[0] / length, along[1] / length]
+                    } else {
+                        let length = segment[0].hypot(segment[1]).max(1e-3);
+                        [segment[0] / length, segment[1] / length]
+                    }
+                };
+                let (first, second) = (facing(0.0), facing(1.0));
+                let turned = |t: f32| [lerp(first[0], second[0], t), lerp(first[1], second[1], t)];
                 for part in 0..ROPE_STEPS {
                     let (from, to) = (part as f32 * step, (part + 1) as f32 * step);
                     let mid = (from + to) * 0.5;
@@ -2194,14 +2209,9 @@ impl ParticleLayer {
                     if (b[0] - a[0]).hypot(b[1] - a[1]) <= 1e-3 {
                         continue;
                     }
-                    let angle_at = |t: f32| {
-                        let along = catmull_rom_direction(before, p0.pos, p1.pos, after, t);
-                        if along[0].hypot(along[1]) > 1e-3 {
-                            along[1].atan2(along[0])
-                        } else {
-                            (b[1] - a[1]).atan2(b[0] - a[0])
-                        }
-                    };
+                    let (near, far) = (turned(from), turned(to));
+                    let w0 = w0 * near[0].hypot(near[1]).max(0.2);
+                    let w1 = w1 * far[0].hypot(far[1]).max(0.2);
                     let rgb: [f32; 3] =
                         std::array::from_fn(|i| lerp(p0.color[i], p1.color[i], mid));
                     let final_rgb = if let Some((c1, c2)) = self.user_color_blend {
@@ -2227,7 +2237,7 @@ impl ParticleLayer {
                         color_rgba: [final_rgb[0], final_rgb[1], final_rgb[2], inst_alpha],
                         // The quad takes its first V at its far end.
                         uv_rect: [base_uv[0], v_at(to), base_uv[2], v_at(from)],
-                        joint: [angle_at(from), angle_at(to)],
+                        joint: [near[1].atan2(near[0]), far[1].atan2(far[0])],
                     });
                 }
             }
@@ -3147,7 +3157,7 @@ fn keep_distance(pos: &mut [f32; 3], center: [f32; 3], distance: f32) {
 /// Wallpaper Engine: up to about a quarter turn to each side, around once a second.
 fn velocity_turn(time: f32, phase: f32) -> f32 {
     let t = time + phase;
-    ((t * 5.2).sin() * 0.65 + (t * 8.9 + 1.3).sin() * 0.35) * std::f32::consts::FRAC_PI_2
+    ((t * 5.2).sin() * 0.85 + (t * 8.9 + 1.3).sin() * 0.15) * std::f32::consts::FRAC_PI_2
 }
 
 /// How many times its size a `spritetrail` particle is long, as Wallpaper Engine's shader has it.
