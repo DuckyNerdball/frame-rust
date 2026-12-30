@@ -662,6 +662,7 @@
   "tray.openUi": "frame-rust'ı Aç",
   "tray.pause": "Duraklat",
   "tray.reload": "Yeniden Yükle",
+  "tray.recents": "Son Duvar Kağıtları",
   "tray.resume": "Devam Et",
   "tray.tooltip": "frame-rust — {title}",
   "tray.tooltipDefault": "frame-rust — Canlı Duvar Kağıdı Motoru",

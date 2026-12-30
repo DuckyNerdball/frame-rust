@@ -34,6 +34,8 @@ pub mod system;
 pub mod transition;
 #[cfg(windows)]
 pub mod tray;
+#[cfg(any(windows, test))]
+mod tray_layout;
 #[cfg(windows)]
 pub mod window;
 
@@ -196,6 +198,27 @@ pub enum TrayCommand {
     Reload,
     /// User clicked "Exit frame-rust".
     Exit,
+    /// User clicked the "previous" button: go back to the last wallpaper shown before this one.
+    PreviousWallpaper,
+    /// User picked entry `i` of [`TrayMenuState::recents`].
+    OpenRecent(u8),
+}
+
+/// Most recent wallpapers the tray menu lists.
+pub const MAX_RECENTS: usize = 10;
+
+#[cfg(windows)]
+/// What the tray menu shows of the wallpaper on screen. Only text and a file path: the preview
+/// picture is decoded when the menu opens and freed when it closes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TrayMenuState {
+    /// Title of the wallpaper on screen, if any.
+    pub title: Option<String>,
+    /// Still picture of that wallpaper (`jpg`, `png`, `bmp`, `gif`, ...).
+    pub preview: Option<PathBuf>,
+    /// Titles of the recent wallpapers, newest first, at most [`MAX_RECENTS`]; the wallpaper on
+    /// screen is not among them.
+    pub recents: Vec<String>,
 }
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -544,6 +567,8 @@ pub struct TrayLabels {
     pub reload: String,
     /// Exit the application.
     pub exit: String,
+    /// Submenu with the recent wallpapers.
+    pub recents: String,
 }
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -559,6 +584,7 @@ impl Default for TrayLabels {
             next_playlist: "Next Playlist".to_string(),
             reload: "Reload".to_string(),
             exit: "Exit".to_string(),
+            recents: "Recent Wallpapers".to_string(),
         }
     }
 }

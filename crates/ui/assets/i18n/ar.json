@@ -619,6 +619,7 @@
   "tray.openUi": "فتح frame-rust",
   "tray.pause": "إيقاف مؤقت",
   "tray.reload": "إعادة تحميل",
+  "tray.recents": "الخلفيات الأخيرة",
   "tray.resume": "استئناف",
   "tray.tooltip": "frame-rust — {title}",
   "tray.tooltipDefault": "frame-rust — محرك الخلفيات المتحركة",

@@ -658,6 +658,7 @@
   "tray.openUi": "Mở frame-rust",
   "tray.pause": "Tạm dừng",
   "tray.reload": "Tải lại",
+  "tray.recents": "Hình nền gần đây",
   "tray.resume": "Tiếp tục",
   "tray.tooltip": "frame-rust — {title}",
   "tray.tooltipDefault": "frame-rust — Công cụ hình nền động",

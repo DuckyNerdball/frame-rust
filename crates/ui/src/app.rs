@@ -79,6 +79,9 @@ use crate::youtube::{
 mod displays;
 #[path = "app_browse.rs"]
 mod picker;
+#[cfg(windows)]
+#[path = "app_tray.rs"]
+mod tray_menu;
 #[path = "app_trial.rs"]
 mod trying;
 #[path = "app_upkeep.rs"]
@@ -577,6 +580,9 @@ pub struct UiApp {
     previews: PreviewRegistry,
     supervisor: WallpaperSupervisor,
     tray: Option<SystemTrayIcon>,
+    /// Recents and preview of the tray menu.
+    #[cfg(windows)]
+    tray_menu: tray_menu::TrayMenu,
     #[cfg(windows)]
     icons: crate::icons::IconAutoHider,
     hotkeys: Option<GlobalHotkeys>,
@@ -738,6 +744,7 @@ fn tray_labels_for_language(language: &str) -> TrayLabels {
         next_playlist: tr_or(language, "tray.nextPlaylist", &defaults.next_playlist).to_string(),
         reload: tr_or(language, "tray.reload", &defaults.reload).to_string(),
         exit: tr_or(language, "tray.exit", &defaults.exit).to_string(),
+        recents: tr_or(language, "tray.recents", &defaults.recents).to_string(),
     }
 }
 
@@ -812,6 +819,8 @@ impl UiApp {
             None
         };
 
+        #[cfg(windows)]
+        let tray_menu = tray_menu::TrayMenu::new(&config_path);
         let mut app = Self {
             config,
             config_path,
@@ -825,6 +834,8 @@ impl UiApp {
             previews,
             supervisor,
             tray,
+            #[cfg(windows)]
+            tray_menu,
             #[cfg(windows)]
             icons,
             hotkeys,
@@ -1984,6 +1995,8 @@ impl UiApp {
         if let Some(ref mut tray) = self.tray {
             tray.update_status(paused, muted, &tip);
         }
+        #[cfg(windows)]
+        self.sync_tray_menu();
     }
 
     /// Saves the settings; the next [`Self::push_state_to_ui`] says so if that failed.
@@ -2135,6 +2148,13 @@ impl UiApp {
                 tracing::info!("exit chosen from the tray menu");
                 self.running = false;
             }
+            // Only the Windows menu has these.
+            #[cfg(windows)]
+            TrayCommand::PreviousWallpaper => self.open_recent(0),
+            #[cfg(windows)]
+            TrayCommand::OpenRecent(i) => self.open_recent(usize::from(i)),
+            #[cfg(not(windows))]
+            TrayCommand::PreviousWallpaper | TrayCommand::OpenRecent(_) => {}
         }
     }
 

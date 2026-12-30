@@ -26,6 +26,9 @@ pub mod ipc;
 #[cfg(target_os = "linux")]
 mod linux;
 pub mod protocol;
+/// Recent wallpapers of the Windows tray menu.
+#[cfg(any(windows, test))]
+mod recents;
 pub mod sources;
 #[cfg(any(windows, target_os = "linux"))]
 #[cfg_attr(target_os = "linux", path = "linux/static_wallpaper.rs")]

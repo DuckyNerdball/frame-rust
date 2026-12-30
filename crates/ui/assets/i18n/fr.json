@@ -818,6 +818,7 @@
   "tray.openUi": "Ouvrir frame-rust",
   "tray.pause": "Mettre en pause",
   "tray.reload": "Recharger",
+  "tray.recents": "Fonds d’écran récents",
   "tray.resume": "Reprendre",
   "tray.tooltip": "frame-rust — {title}",
   "tray.tooltipDefault": "frame-rust — Moteur de fonds d’écran animés",
