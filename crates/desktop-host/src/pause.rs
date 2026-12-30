@@ -147,6 +147,8 @@ impl PausePolicy {
 pub enum PauseReason {
     /// Not paused; actively rendering.
     Active,
+    /// Paused explicitly by the wallpaper manager.
+    Manual,
     /// Windows session is locked.
     SessionLocked,
     /// Windows Battery Saver is enabled.

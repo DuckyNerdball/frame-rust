@@ -2090,7 +2090,11 @@ impl UiApp {
                     Ok(()) => Some(UiToast {
                         kind: "info".into(),
                         message: if next {
-                            self.tr_ui("toast.wallpaperPaused", "Wallpaper paused (0% GPU)")
+                            if self.supervisor.has_live_workers() {
+                                self.tr_ui("status.paused", "Paused")
+                            } else {
+                                self.tr_ui("toast.wallpaperPaused", "Wallpaper paused (0% GPU)")
+                            }
                         } else {
                             self.tr_ui("toast.wallpaperResumed", "Wallpaper resumed")
                         },

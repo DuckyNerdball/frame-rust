@@ -85,14 +85,22 @@ pub struct SupervisorStatus {
 
 type SharedTelemetry = Arc<Mutex<Option<StreamTelemetry>>>;
 
+// A Plasma worker has stdin even when it started without loading any sound.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WorkerAudio {
+    Loaded,
+    Muted,
+    /// Another worker already plays this wallpaper's sound.
+    Duplicate,
+}
+
 struct WorkerSlot {
     monitor_key: String,
     wallpaper_path: PathBuf,
     title: String,
     child: Option<Child>,
     telemetry: SharedTelemetry,
-    /// Muted because another worker already plays this wallpaper's sound.
-    quiet: bool,
+    audio: WorkerAudio,
     /// Signaled by the worker when its first frame is on screen (#86).
     #[cfg(windows)]
     ready_event: Option<OwnedNamedEvent>,
@@ -143,7 +151,7 @@ struct Displaced {
     wallpaper_path: PathBuf,
     title: String,
     telemetry: SharedTelemetry,
-    quiet: bool,
+    audio: WorkerAudio,
 }
 
 struct RetiringWorker {
@@ -726,7 +734,9 @@ impl WallpaperSupervisor {
             return;
         }
         let orphan = self.workers.iter().find(|(_, slot)| {
-            slot.quiet && slot.child.is_some() && !self.has_sound(&slot.wallpaper_path, "")
+            slot.audio == WorkerAudio::Duplicate
+                && slot.child.is_some()
+                && !self.has_sound(&slot.wallpaper_path, "")
         });
         let Some((key, slot)) = orphan else {
             return;
@@ -748,7 +758,7 @@ impl WallpaperSupervisor {
     fn has_sound(&self, wallpaper_path: &Path, except: &str) -> bool {
         self.workers.iter().any(|(key, slot)| {
             key != except
-                && !slot.quiet
+                && slot.audio != WorkerAudio::Duplicate
                 && slot.child.is_some()
                 && slot.wallpaper_path == wallpaper_path
         })
@@ -773,7 +783,7 @@ impl WallpaperSupervisor {
         fade_from: Option<&Path>,
     ) -> Result<WorkerSlot, String> {
         let quiet = self.has_sound(&wallpaper_path, key);
-        let (child, telemetry) = self.spawn_worker_process(
+        let (child, telemetry, audio) = self.spawn_worker_process(
             key,
             &wallpaper_path,
             settings,
@@ -787,7 +797,7 @@ impl WallpaperSupervisor {
             title,
             child: Some(child),
             telemetry,
-            quiet,
+            audio,
             #[cfg(windows)]
             ready_event: None,
             #[cfg(windows)]
@@ -871,7 +881,7 @@ impl WallpaperSupervisor {
 
     /// Stops all active wallpaper workers and clears assignments.
     pub fn stop(&mut self) {
-        self.terminate_all_children();
+        self.stop_children(false);
         self.workers.clear();
         self.paused = false;
         self.last_error = None;
@@ -905,14 +915,15 @@ impl WallpaperSupervisor {
         Some(&slot.wallpaper_path)
     }
 
-    /// Pauses or resumes all active wallpapers (stopping workers while paused for guaranteed 0% GPU).
+    /// Plasma needs the worker's Wayland surface to keep the paused frame visible.
+    /// Other desktops continue to release the workers while paused.
     pub fn set_paused(&mut self, paused: bool, settings: &AppSettings) -> Result<(), String> {
         if self.paused == paused {
             return Ok(());
         }
         self.paused = paused;
         if paused {
-            self.terminate_all_children();
+            self.stop_children(keep_surface_on_pause());
             Ok(())
         } else {
             self.last_error = None;
@@ -920,25 +931,27 @@ impl WallpaperSupervisor {
         }
     }
 
-    /// Starts a worker for every slot whose worker was stopped by the pause.
+    /// Resume existing Plasma surfaces and start workers for the other slots.
     fn start_paused_slots(&mut self, settings: &AppSettings) -> Result<(), String> {
         let keys: Vec<String> = self.workers.keys().cloned().collect();
         for key in keys {
-            let path = self.workers[&key].wallpaper_path.clone();
-            let quiet = self.has_sound(&path, &key);
-            let (child, telemetry) =
-                self.spawn_worker_process(&key, &path, settings, None, quiet, None)?;
+            #[cfg(target_os = "linux")]
             if let Some(slot) = self.workers.get_mut(&key) {
-                slot.child = Some(child);
-                slot.telemetry = telemetry;
-                slot.quiet = quiet;
-                #[cfg(windows)]
-                {
-                    slot.ready_event = None;
-                    slot.ready_signaled = true;
-                    slot.announce_ready = false;
+                if send_pause(slot, false) {
+                    continue;
                 }
+                terminate_slot(slot);
             }
+            let slot = &self.workers[&key];
+            let fresh = self.start_slot(
+                &key,
+                slot.wallpaper_path.clone(),
+                slot.title.clone(),
+                settings,
+                None,
+                None,
+            )?;
+            self.workers.insert(key, fresh);
         }
         Ok(())
     }
@@ -986,20 +999,35 @@ impl WallpaperSupervisor {
     /// worker that exited is started again, and so is one that has to be heard but was started
     /// muted, because it has not loaded its sound.
     pub fn update_sound(&mut self, settings: &AppSettings) -> Result<(), String> {
-        if self.paused {
-            return Ok(());
-        }
         let mut restart: Vec<(String, PathBuf, String)> = Vec::new();
         for (key, slot) in &mut self.workers {
-            let goes_on = slot.child.as_mut().is_some_and(|child| {
-                slot.quiet || send_sound(child, &slot.wallpaper_path, settings)
+            let goes_on = slot.child.as_mut().is_some_and(|child| match slot.audio {
+                WorkerAudio::Duplicate => true,
+                WorkerAudio::Muted => settings.effective_audio_for_path(&slot.wallpaper_path).1,
+                WorkerAudio::Loaded => send_sound(child, &slot.wallpaper_path, settings),
             });
-            if !goes_on {
+            if goes_on {
+                continue;
+            }
+            if self.paused {
+                // Defer a necessary restart until resume, keeping the paused frame visible.
+                if let Some(child) = &mut slot.child {
+                    child.stdin.take();
+                }
+            } else {
                 restart.push((key.clone(), slot.wallpaper_path.clone(), slot.title.clone()));
             }
         }
         // They are heard until their replacement has painted.
         for old in &mut self.retiring {
+            #[cfg(target_os = "linux")]
+            if self
+                .displaced
+                .get(&old.child.id())
+                .is_some_and(|d| d.audio != WorkerAudio::Loaded)
+            {
+                continue;
+            }
             send_sound(&mut old.child, &old.wallpaper_path, settings);
         }
         for (key, path, title) in restart {
@@ -1024,7 +1052,19 @@ impl WallpaperSupervisor {
     where
         F: Fn(&Path) -> bool,
     {
-        if self.workers.is_empty() || self.paused {
+        if self.paused {
+            // A settings change needs a fresh worker on resume. Closing the pipe
+            // keeps the current frame on screen until then.
+            #[cfg(target_os = "linux")]
+            for slot in self
+                .workers
+                .values_mut()
+                .filter(|s| predicate(&s.wallpaper_path))
+            {
+                if let Some(child) = &mut slot.child {
+                    child.stdin.take();
+                }
+            }
             return Ok(());
         }
         let targets: Vec<(String, PathBuf, String)> = self
@@ -1049,21 +1089,10 @@ impl WallpaperSupervisor {
         normalized_key: &str,
         settings: &AppSettings,
     ) -> Result<(), String> {
-        if self.paused {
-            return Ok(());
-        }
-        let targets: Vec<(String, PathBuf, String)> = self
-            .workers
-            .iter()
-            .filter(|(_, s)| {
-                frame_scene::normalize_wallpaper_key(&s.wallpaper_path) == normalized_key
-            })
-            .map(|(k, s)| (k.clone(), s.wallpaper_path.clone(), s.title.clone()))
-            .collect();
-        for (key, path, title) in targets {
-            self.apply_on_monitor(&key, path, Some(title), settings)?;
-        }
-        Ok(())
+        self.reload_matching(
+            |path| frame_scene::normalize_wallpaper_key(path) == normalized_key,
+            settings,
+        )
     }
 
     /// Returns the primary active wallpaper path, if any.
@@ -1081,6 +1110,11 @@ impl WallpaperSupervisor {
         self.workers
             .values()
             .any(|s| frame_scene::normalize_wallpaper_key(&s.wallpaper_path) == normalized_key)
+    }
+
+    /// Paused Plasma workers still hold their surfaces and consume memory.
+    pub(crate) fn has_live_workers(&self) -> bool {
+        self.workers.values().any(|slot| slot.child.is_some())
     }
 
     /// Returns whether manual pause is enabled.
@@ -1290,7 +1324,7 @@ impl WallpaperSupervisor {
                 title: prev.title,
                 child: Some(prev.child),
                 telemetry: prev.telemetry,
-                quiet: false,
+                audio: WorkerAudio::Loaded,
                 ready_event: None,
                 ready_signaled: true,
                 announce_ready: false,
@@ -1347,7 +1381,7 @@ impl WallpaperSupervisor {
                         wallpaper_path: slot.wallpaper_path.clone(),
                         title: slot.title.clone(),
                         telemetry: Arc::clone(&slot.telemetry),
-                        quiet: slot.quiet,
+                        audio: slot.audio,
                     },
                 );
             }
@@ -1387,7 +1421,7 @@ impl WallpaperSupervisor {
                 title: d.title,
                 child: Some(old.child),
                 telemetry: d.telemetry,
-                quiet: d.quiet,
+                audio: d.audio,
             },
         );
     }
@@ -1430,7 +1464,7 @@ impl WallpaperSupervisor {
                             title: d.title,
                             child: Some(r.child),
                             telemetry: d.telemetry,
-                            quiet: d.quiet,
+                            audio: d.audio,
                         },
                     );
                 } else {
@@ -1500,7 +1534,7 @@ impl WallpaperSupervisor {
             self.displaced.clear();
         }
         if snapshot.paused || snapshot.slots.is_empty() {
-            self.terminate_all_children();
+            self.stop_children(false);
             self.workers = plan
                 .start
                 .into_iter()
@@ -1511,7 +1545,7 @@ impl WallpaperSupervisor {
                         title: s.title,
                         child: None,
                         telemetry: Arc::default(),
-                        quiet: false,
+                        audio: WorkerAudio::Loaded,
                         #[cfg(windows)]
                         ready_event: None,
                         #[cfg(windows)]
@@ -1847,7 +1881,7 @@ impl WallpaperSupervisor {
         ready_event_name: Option<&str>,
         quiet: bool,
         fade_from: Option<&Path>,
-    ) -> Result<(Child, SharedTelemetry), String> {
+    ) -> Result<(Child, SharedTelemetry, WorkerAudio), String> {
         if !self.worker_exe.is_file() {
             let msg = format!(
                 "Wallpaper worker `{}` not found. Build workspace with `cargo build --release -p frame-tools -p frame-ui`.",
@@ -1858,12 +1892,21 @@ impl WallpaperSupervisor {
         }
 
         let (effective_volume, effective_muted) = settings.effective_audio_for_path(wallpaper_path);
-        let audible = !effective_muted && !quiet;
+        let audio = if quiet {
+            WorkerAudio::Duplicate
+        } else if effective_muted {
+            WorkerAudio::Muted
+        } else {
+            WorkerAudio::Loaded
+        };
+        let audible = audio == WorkerAudio::Loaded;
+        let plasma = keep_surface_on_pause();
+        let live_changes = audible || plasma;
         let mut cmd = Command::new(&self.worker_exe);
         // Keep the title compatible with older Plasma plugins. Only the private
         // compositor interprets this app id as a request to fade in a replacement.
         #[cfg(target_os = "linux")]
-        if settings.smooth_transition && frame_desktop_host::DesktopHost::is_plasma_session() {
+        if settings.smooth_transition && plasma {
             cmd.env("FRAME_PLASMA_APP_ID", "io.github.frame_rust.Wallpaper.Fade");
         }
         cmd.arg("run-wallpaper")
@@ -1886,10 +1929,9 @@ impl WallpaperSupervisor {
         if let Some(dir) = fade_from {
             cmd.arg("--fade-from").arg(dir);
         }
-        if audible {
-            cmd.arg("--unmute").arg(LIVE_CHANGES_FLAG);
-        } else {
-            cmd.arg("--mute");
+        cmd.arg(if audible { "--unmute" } else { "--mute" });
+        if live_changes {
+            cmd.arg(LIVE_CHANGES_FLAG);
         }
         if let Some(music) = settings.audio_override_for_path(wallpaper_path).music_path
             && music.is_file()
@@ -1952,7 +1994,7 @@ impl WallpaperSupervisor {
                 .file_name()
                 .and_then(|n| n.to_str())
                 .is_some_and(|n| n.eq_ignore_ascii_case(frame_scene::STREAM_MANIFEST_FILE));
-        cmd.stdin(if audible {
+        cmd.stdin(if live_changes {
             Stdio::piped()
         } else {
             Stdio::null()
@@ -1990,7 +2032,7 @@ impl WallpaperSupervisor {
         if let Some(job) = &self.job {
             job.assign(&child);
         }
-        Ok((child, telemetry))
+        Ok((child, telemetry, audio))
     }
 
     /// Kills retiring workers that overlap `monitor_key` (`"default"` overlaps every display).
@@ -2005,10 +2047,13 @@ impl WallpaperSupervisor {
         }
     }
 
-    fn terminate_all_children(&mut self) {
+    fn stop_children(&mut self, pause: bool) {
         self.terminate_retiring_children("default");
         let mut flushed: u64 = 0;
         for slot in self.workers.values_mut() {
+            if pause && send_pause(slot, true) {
+                continue;
+            }
             flushed = flushed.saturating_add(take_slot_bytes(&slot.telemetry));
             terminate_slot(slot);
         }
@@ -2099,6 +2144,25 @@ fn shorten_error_line(line: &str) -> String {
     }
     let end = (0..=157).rfind(|&i| line.is_char_boundary(i)).unwrap_or(0);
     format!("{}…", &line[..end])
+}
+
+fn keep_surface_on_pause() -> bool {
+    #[cfg(target_os = "linux")]
+    return frame_desktop_host::DesktopHost::is_plasma_session();
+    #[cfg(windows)]
+    false
+}
+
+// Never let a stalled renderer block the UI.
+fn send_pause(slot: &mut WorkerSlot, paused: bool) -> bool {
+    let Some(pipe) = slot.child.as_mut().and_then(|child| child.stdin.as_mut()) else {
+        return false;
+    };
+    #[cfg(target_os = "linux")]
+    if rustix::io::ioctl_fionbio(&*pipe, true).is_err() {
+        return false;
+    }
+    WorkerChange::Pause(paused).send(pipe).is_ok()
 }
 
 fn terminate_slot(slot: &mut WorkerSlot) {
@@ -2195,7 +2259,7 @@ impl Default for WallpaperSupervisor {
 
 impl Drop for WallpaperSupervisor {
     fn drop(&mut self) {
-        self.terminate_all_children();
+        self.stop_children(false);
         // Exiting first would cut the workers' clean shutdown short.
         #[cfg(target_os = "linux")]
         wait_for_stopping_workers();
@@ -2311,7 +2375,7 @@ mod tests {
                     title: String::new(),
                     child: Some(idle_child()),
                     telemetry: Arc::new(Mutex::new(None)),
-                    quiet: false,
+                    audio: WorkerAudio::Loaded,
                     #[cfg(windows)]
                     ready_event: None,
                     #[cfg(windows)]
@@ -2359,7 +2423,7 @@ mod tests {
                     title: String::new(),
                     child,
                     telemetry: Arc::new(Mutex::new(None)),
-                    quiet: false,
+                    audio: WorkerAudio::Loaded,
                     #[cfg(windows)]
                     ready_event: None,
                     #[cfg(windows)]
@@ -2395,7 +2459,7 @@ mod tests {
             .map(
                 |line| match WorkerChange::parse_line(line.expect("line").as_bytes()) {
                     Some(WorkerChange::Sound(sound)) => (sound.volume, sound.muted),
-                    None => panic!("not a change"),
+                    _ => panic!("expected a sound change"),
                 },
             )
             .collect()
@@ -2406,11 +2470,11 @@ mod tests {
     fn a_running_worker_is_told_its_volume_and_mute() {
         let mut sup = supervisor_mid_handoff(&["D1", "D2"]);
         let mut settings = AppSettings::default();
-        for (key, quiet) in [("D1", false), ("D2", true)] {
+        for (key, audio) in [("D1", WorkerAudio::Loaded), ("D2", WorkerAudio::Duplicate)] {
             let slot = sup.workers.get_mut(key).expect("slot");
             slot.child = Some(listening_child());
             slot.wallpaper_path = "/a".into();
-            slot.quiet = quiet;
+            slot.audio = audio;
         }
         sup.retiring[0].child = listening_child();
         settings.set_audio_override_for_path(Path::new("/a"), false, Some(30));
@@ -2455,7 +2519,7 @@ mod tests {
             (child.id(), child.stdin.is_some())
         };
         let muted = worker(&sup);
-        assert!(!muted.1);
+        assert_eq!(muted.1, keep_surface_on_pause());
         settings.master_volume = 20;
         sup.update_sound(&settings).expect("still muted");
         assert_eq!(worker(&sup), muted);
@@ -2508,7 +2572,7 @@ mod tests {
                 wallpaper_path: PathBuf::from("/old"),
                 title: "old".into(),
                 telemetry: Arc::default(),
-                quiet: false,
+                audio: WorkerAudio::Loaded,
             },
         );
         sup.workers.get_mut("D1").expect("slot").child =
@@ -2626,7 +2690,7 @@ mod tests {
     fn audible(sup: &WallpaperSupervisor, path: &str) -> usize {
         sup.workers
             .values()
-            .filter(|s| !s.quiet && s.wallpaper_path == Path::new(path))
+            .filter(|s| s.audio != WorkerAudio::Duplicate && s.wallpaper_path == Path::new(path))
             .count()
     }
 

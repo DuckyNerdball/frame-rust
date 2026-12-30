@@ -50,6 +50,9 @@ const WAIT_SLICE: Duration = Duration::from_millis(50);
 /// screen lock) is back within milliseconds.
 const ABSENCE_GRACE: Duration = Duration::from_secs(1);
 
+/// The manager pauses the entire worker process. Its stdin reader runs on another thread.
+static MANUAL_PAUSE: AtomicBool = AtomicBool::new(false);
+
 /// Set once any host's Wayland connection has failed.
 static CONNECTION_LOST: AtomicBool = AtomicBool::new(false);
 
@@ -81,6 +84,7 @@ pub struct DesktopHost {
     last_cursor_report: Option<(i32, i32, i32)>,
     cursor_watch: Option<CursorWatch>,
     pause_states: Arc<HashMap<String, PauseReason>>,
+    manual_pause: bool,
     app_rule_mute: bool,
     window_mute: bool,
     /// Names of the last focused application, so `/proc` is read once per focus change.
@@ -172,6 +176,7 @@ impl DesktopHost {
             retired: Vec::new(),
             stage: stage_monitors(&layout, &monitors),
             pause_states: Arc::default(),
+            manual_pause: false,
             app_rule_mute: false,
             window_mute: false,
             foreground_names: None,
@@ -208,6 +213,16 @@ impl DesktopHost {
     #[must_use]
     pub const fn embed_target(&self) -> &DesktopEmbedTarget {
         &self.target
+    }
+
+    /// Requests a manual pause or resume for this Plasma worker.
+    pub fn set_manual_pause(paused: bool) {
+        MANUAL_PAUSE.store(paused, Ordering::Relaxed);
+    }
+
+    fn manual_pause_pending(&self) -> bool {
+        self.backend.kind() == BackendKind::Plasma
+            && MANUAL_PAUSE.load(Ordering::Relaxed) != self.manual_pause
     }
 
     /// Returns the last evaluated per-monitor pause states.
@@ -311,7 +326,10 @@ impl DesktopHost {
         }
         let deadline = Instant::now() + Duration::from_millis(u64::from(timeout_ms));
         loop {
-            if self.system.pending() || self.backend.window_state_pending() {
+            if self.manual_pause_pending()
+                || self.system.pending()
+                || self.backend.window_state_pending()
+            {
                 return;
             }
             // Errors resurface in the next dispatch, which reports them as `quit_requested`.
@@ -426,7 +444,11 @@ impl DesktopHost {
         // Discard input arriving while the previous policy was paused, including
         // the poll that resumes rendering.
         self.sanitize_pointer_input();
-        if check_pause_now || signals_changed || !out.topology_diff.is_empty() {
+        if check_pause_now
+            || self.manual_pause_pending()
+            || signals_changed
+            || !out.topology_diff.is_empty()
+        {
             self.refresh_pause_states();
         }
         self.sanitize_pointer_input();
@@ -680,7 +702,7 @@ impl DesktopHost {
             );
             evaluate_window_mute(&everywhere, policy)
         };
-        let evaluated: HashMap<_, _> = evaluate_pause_states_with_fullscreen(
+        let mut evaluated: HashMap<_, _> = evaluate_pause_states_with_fullscreen(
             &self.monitors_cache,
             &signals,
             policy,
@@ -688,6 +710,13 @@ impl DesktopHost {
         )
         .into_iter()
         .collect();
+        self.manual_pause =
+            self.backend.kind() == BackendKind::Plasma && MANUAL_PAUSE.load(Ordering::Relaxed);
+        if self.manual_pause {
+            for reason in evaluated.values_mut() {
+                *reason = PauseReason::Manual;
+            }
+        }
         if *self.pause_states != evaluated {
             tracing::info!(states = ?evaluated, "wallpaper pause states changed");
             self.pause_states = Arc::new(evaluated);
