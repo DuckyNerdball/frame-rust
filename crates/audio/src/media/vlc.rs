@@ -2,8 +2,7 @@
 use super::{MediaMetadataSnapshot, MediaPlaybackState, MediaSourceFilter, MediaTransportCommand};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId, PostMessageW,
-    WM_APPCOMMAND,
+    EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId, PostMessageW, WM_COMMAND,
 };
 use windows::core::BOOL;
 
@@ -31,20 +30,23 @@ fn owner(hwnd: HWND) -> u32 {
     pid
 }
 
-// VLC 3's Qt MainInterface handles these WM_APPCOMMAND media codes directly.
-fn app_command(cmd: MediaTransportCommand) -> Option<isize> {
-    let code = match cmd {
-        MediaTransportCommand::Previous => 12,
-        MediaTransportCommand::PlayPause => 14,
-        MediaTransportCommand::Next => 11,
+// VLC 3's MainInterfaceWin32 handles thumbnail toolbar clicks without writing
+// through Qt's result pointer. A posted WM_APPCOMMAND can reach the same filter
+// with a null result pointer, which VLC 3.0.23 dereferences before dispatch.
+fn toolbar_click(cmd: MediaTransportCommand) -> Option<WPARAM> {
+    const THBN_CLICKED: usize = 0x1800;
+    let button_id = match cmd {
+        MediaTransportCommand::Previous => 0,
+        MediaTransportCommand::PlayPause => 1,
+        MediaTransportCommand::Next => 2,
         _ => return None,
     };
-    Some(code << 16)
+    Some(WPARAM((THBN_CLICKED << 16) | button_id))
 }
 
 impl Target {
     pub(super) fn send(self, cmd: MediaTransportCommand) {
-        let Some(command) = app_command(cmd) else {
+        let Some(click) = toolbar_click(cmd) else {
             return;
         };
         if self.pid == 0 || owner(self.hwnd) != self.pid {
@@ -52,14 +54,7 @@ impl Target {
         }
         // SAFETY: the target is a verified VLC window. Both message parameters are
         // values, with no borrowed data that could expire before delivery.
-        let _ = unsafe {
-            PostMessageW(
-                Some(self.hwnd),
-                WM_APPCOMMAND,
-                WPARAM(self.hwnd.0 as usize),
-                LPARAM(command),
-            )
-        };
+        let _ = unsafe { PostMessageW(Some(self.hwnd), WM_COMMAND, click, LPARAM(0)) };
     }
 }
 
@@ -122,14 +117,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sends_only_supported_vlc_commands_in_the_high_word() {
+    fn uses_vlc_thumbnail_button_ids_and_click_notification() {
         use MediaTransportCommand::*;
-        assert_eq!(app_command(Previous), Some(12 << 16));
-        assert_eq!(app_command(PlayPause), Some(14 << 16));
-        assert_eq!(app_command(Next), Some(11 << 16));
-        assert_eq!(app_command(SetRepeat(true)), None);
-        assert_eq!(app_command(SeekToStart), None);
-        assert_eq!(app_command(ToggleShuffle), None);
+        assert_eq!(toolbar_click(Previous), Some(WPARAM(0x1800_0000)));
+        assert_eq!(toolbar_click(PlayPause), Some(WPARAM(0x1800_0001)));
+        assert_eq!(toolbar_click(Next), Some(WPARAM(0x1800_0002)));
+        assert_eq!(toolbar_click(SetRepeat(true)), None);
+        assert_eq!(toolbar_click(SeekToStart), None);
+        assert_eq!(toolbar_click(ToggleShuffle), None);
     }
 
     #[test]
