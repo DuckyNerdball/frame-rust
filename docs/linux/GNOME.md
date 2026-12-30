@@ -30,7 +30,8 @@ press **Enable** in the app's notice (or use `gnome-extensions enable` below). S
 To install it by hand from a source checkout instead, run from the repository root:
 
 ```bash
-gnome-extensions pack --extra-source=LICENSE linux/gnome-shell-extension/frame-rust@zamiul-rashid.github.io
+gnome-extensions pack --extra-source=LICENSE --extra-source=mirrors.js --extra-source=stillPainter.js \
+    linux/gnome-shell-extension/frame-rust@zamiul-rashid.github.io
 gnome-extensions install --force frame-rust@zamiul-rashid.github.io.shell-extension.zip
 ```
 
@@ -153,7 +154,7 @@ cargo run -p frame-tools --release -- run-video path/to/picture.png --seconds 30
 - `--monitor <connector>` plays on one monitor, `--scale fill|fit|stretch|center` picks the scaling, `--unmute` and `--volume` control audio (muted by default).
 - **Hardware decoding:** video is decoded on the GPU that draws the wallpaper. On Intel and AMD that is VA-API only, so a laptop's NVIDIA GPU is left alone; when NVIDIA draws the wallpaper, or high performance mode is on, NVDEC is used. Without a usable decoder the video is decoded on the CPU and one warning names the package to install (`intel-media-va-driver`, or `intel-media-va-driver-non-free` for AV1; AMD's driver is in `mesa-libgallium`). Check the `hwdec=...` value in the line printed after start (`vaapi`, `nvdec`, `nvdec-copy`, or `no`). `--backend software` forces CPU decoding. The other `--backend` values are Windows-only and ignored.
 - If `libmpv.so.2` cannot be loaded, `run-video` exits with status 1 and lists the places it searched. `FRAME_MPV_DLL=<path>` or `--mpv-dll <path>` points at a specific library.
-- Known limits: the 32 px GNOME 46 strip and the overview limits above apply.
+- Known limits: the 32 px GNOME 46 strip and the overview limits below apply.
 
 ## Uninstall
 
@@ -179,7 +180,14 @@ Log out and in to unload it from a running session.
 
 ## Known limits
 
-- The wallpaper is **hidden in the Activities overview**, which shows the default GNOME background.
+- The **Activities overview shows a still picture** of the wallpaper: the frame that was on the desktop
+  when it opened. A moving picture there would cost more CPU than the desktop itself. The wallpaper keeps
+  playing behind the overview, so the picture jumps to the current moment when the overview closes. A
+  wallpaper that is started or changed while the overview is open appears there as well (a web page as
+  far as it has loaded within 6 seconds). The lock screen
+  keeps the default background. If a GNOME version changes the shell internals used for this
+  (`BackgroundManager._createBackgroundActor`), the overview shows the default background and the
+  shell's log has one warning.
 - The GNOME **desktop right-click menu is lost** where nothing else covers the desktop, because
   the wallpaper sits where the background normally receives clicks. With Ubuntu's desktop icons
   enabled, its menu is there as usual.

@@ -32,7 +32,9 @@ for desktop in "$root/usr/share/applications/$app_id.desktop" \
 done
 appstreamcli validate --no-net "$root/usr/share/metainfo/$app_id.metainfo.xml"
 [[ -s "$root/usr/share/icons/hicolor/256x256/apps/$app_id.png" ]] || fail 'missing app icon'
-[[ -s "$root/usr/share/gnome-shell/extensions/$uuid/extension.js" ]] || fail 'missing GNOME extension'
+for file in extension.js mirrors.js stillPainter.js; do
+    [[ -s "$root/usr/share/gnome-shell/extensions/$uuid/$file" ]] || fail "missing GNOME extension file: $file"
+done
 [[ -s "$root/usr/share/gnome-shell/extensions/$uuid/metadata.json" ]] || fail 'missing extension metadata'
 [[ -s "$root/usr/share/licenses/frame-rust-git/LICENSE" ]] || fail 'missing license'
 [[ -s "$root/usr/share/doc/frame-rust/THIRD_PARTY_NOTICES.txt.gz" ]] || fail 'missing notices'

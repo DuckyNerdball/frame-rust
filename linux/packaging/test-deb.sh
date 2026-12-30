@@ -38,7 +38,9 @@ for file in /usr/share/applications/io.github.frame_rust.{Manager,Wallpaper}.des
 done
 appstreamcli validate --no-net /usr/share/metainfo/io.github.frame_rust.Manager.metainfo.xml
 ext="/usr/share/gnome-shell/extensions/$UUID"
-[[ -s "$ext/extension.js" ]] || fail "extension.js is missing"
+for file in extension.js mirrors.js stillPainter.js; do
+    [[ -s "$ext/$file" ]] || fail "$file is missing"
+done
 python3 -I -c 'import json, sys
 meta = json.load(open(sys.argv[1]))
 assert meta["uuid"] == sys.argv[2] and meta["shell-version"]' "$ext/metadata.json" "$UUID" ||
