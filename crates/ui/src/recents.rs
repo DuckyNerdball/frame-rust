@@ -119,11 +119,13 @@ mod tests {
 
     #[test]
     fn the_list_survives_a_restart_without_missing_wallpapers() {
-        let dir = std::env::temp_dir().join(format!(
-            "frame-recents-{}-{:?}",
-            std::process::id(),
-            std::time::SystemTime::now()
-        ));
+        // `SystemTime`'s Debug text has `:`, which Windows refuses in a file name.
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("frame-recents-{}-{stamp}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (kept, gone) = (dir.join("kept"), dir.join("gone"));
         std::fs::create_dir_all(&kept).unwrap();
