@@ -33,4 +33,7 @@ impl StaticWallpaperSyncer {
 
     /// Does nothing: there is no replaced lock screen picture to restore.
     pub const fn schedule_restore_lockscreen(&self) {}
+
+    /// Does nothing on Linux: there is no replaced desktop wallpaper or lock screen to restore.
+    pub const fn restore_original_blocking(&self) {}
 }
