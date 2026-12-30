@@ -13,6 +13,8 @@ pub enum MediaTransportCommand {
     Next,
     /// Toggle native auto-repeat track mode (`Track` when `true`, `None` when `false`).
     SetRepeat(bool),
+    /// Advance VLC's native playlist mode (off, all, one). Never sent for auto-reset.
+    CycleVlcRepeat,
     /// Toggle shuffle on the selected player when supported.
     ToggleShuffle,
     /// Seek the active track back to `0:00` (used for reliable looping in browsers).

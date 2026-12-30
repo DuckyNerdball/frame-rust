@@ -82,14 +82,6 @@ pub(crate) struct StageLayout {
 }
 
 impl StageLayout {
-    /// Without Repeat the three remaining buttons can center on Play/Pause.
-    pub(crate) fn without_repeat(mut self) -> Self {
-        if self.centered_text {
-            self.controls[0] += self.controls[3] * 0.5;
-        }
-        self
-    }
-
     /// Make space on the left without moving the leading edge of a left-aligned row.
     pub(crate) fn with_shuffle(mut self, available: bool) -> Self {
         if available {
@@ -566,7 +558,13 @@ mod tests {
             expanded.hit_test_control(left, cy, true),
             Some(MusicControlButton::Shuffle)
         );
+        let right = expanded.controls[0] + gap * 2.0;
+        assert_eq!(
+            expanded.hit_test_control(right, cy, true),
+            Some(MusicControlButton::Repeat)
+        );
         assert_eq!(expanded.hit_test_control(left, cy, false), None);
+        assert_eq!(expanded.hit_test_control(right, cy, false), None);
         assert_eq!(layout.hit_test_control(10.0, 10.0, true), None);
         assert_eq!(layout.hit_test_control(cx, cy, false), None);
     }

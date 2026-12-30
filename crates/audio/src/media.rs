@@ -704,6 +704,7 @@ fn execute_transport(
         MediaTransportCommand::Previous => session.TrySkipPreviousAsync().ok(),
         MediaTransportCommand::PlayPause => session.TryTogglePlayPauseAsync().ok(),
         MediaTransportCommand::Next => session.TrySkipNextAsync().ok(),
+        MediaTransportCommand::CycleVlcRepeat => return,
         MediaTransportCommand::ToggleShuffle => shuffle_state(session)
             .and_then(|active| session.TryChangeShuffleActiveAsync(!active).ok()),
         MediaTransportCommand::SetRepeat(enabled) => {

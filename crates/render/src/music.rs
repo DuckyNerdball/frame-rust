@@ -762,13 +762,12 @@ impl MusicRenderer {
         self.spectrum = snap;
     }
 
+    fn show_shuffle(&self) -> bool {
+        self.media.is_vlc_fallback() || self.media.shuffle.is_some()
+    }
+
     fn control_layout(&self, width: u32, height: u32) -> StageLayout {
-        let layout = compute_stage_layout(width, height, &self.config);
-        if self.media.is_vlc_fallback() {
-            layout.without_repeat()
-        } else {
-            layout.with_shuffle(self.media.shuffle.is_some())
-        }
+        compute_stage_layout(width, height, &self.config).with_shuffle(self.show_shuffle())
     }
 
     /// Hit-tests the desktop transport control buttons at physical coordinate `(px, py)`.
@@ -782,8 +781,7 @@ impl MusicRenderer {
     ) -> Option<MusicControlButton> {
         self.control_layout(width.max(1), height.max(1))
             .hit_test_control(px, py, self.config.show_controls)
-            .filter(|b| *b != MusicControlButton::Repeat || !self.media.is_vlc_fallback())
-            .filter(|b| *b != MusicControlButton::Shuffle || self.media.shuffle.is_some())
+            .filter(|b| *b != MusicControlButton::Shuffle || self.show_shuffle())
     }
 
     /// Updates which desktop transport button is hovered (triggers redraw only on change).
@@ -1012,11 +1010,12 @@ impl MusicRenderer {
             None => -1.0,
         };
         // Bit 0 shows controls, bit 1 enables repeat, bits 2/3 mark shuffle support/state.
-        // Bit 4 restricts caption-based VLC to Previous, Play/Pause and Next.
+        // VLC supports both playlist actions but its caption cannot report their state.
+        // Keep the icons neutral instead of guessing when modes change inside VLC.
         let controls_flag = if !self.config.show_controls {
             0.0
         } else if self.media.is_vlc_fallback() {
-            17.0
+            5.0
         } else {
             let shuffle = match self.media.shuffle {
                 None => 0,

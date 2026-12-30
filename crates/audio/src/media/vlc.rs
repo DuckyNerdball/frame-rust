@@ -3,6 +3,7 @@ use super::{MediaMetadataSnapshot, MediaPlaybackState, MediaSourceFilter, MediaT
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId, PostMessageW, WM_COMMAND,
+    WM_KEYDOWN, WM_KEYUP,
 };
 use windows::core::BOOL;
 
@@ -44,17 +45,36 @@ fn toolbar_click(cmd: MediaTransportCommand) -> Option<WPARAM> {
     Some(WPARAM((THBN_CLICKED << 16) | button_id))
 }
 
+// VLC 3 exposes no thumbnail buttons for playlist modes. Its Qt main window
+// handles these default local shortcuts. Do not send global keyboard input.
+fn playlist_key(cmd: MediaTransportCommand) -> Option<(WPARAM, isize)> {
+    let (key, scan) = match cmd {
+        MediaTransportCommand::ToggleShuffle => (b'R', 0x13),
+        MediaTransportCommand::CycleVlcRepeat => (b'L', 0x26),
+        _ => return None,
+    };
+    Some((WPARAM(usize::from(key)), (scan << 16) | 1))
+}
+
 impl Target {
     pub(super) fn send(self, cmd: MediaTransportCommand) {
-        let Some(click) = toolbar_click(cmd) else {
-            return;
-        };
         if self.pid == 0 || owner(self.hwnd) != self.pid {
             return;
         }
-        // SAFETY: the target is a verified VLC window. Both message parameters are
-        // values, with no borrowed data that could expire before delivery.
-        let _ = unsafe { PostMessageW(Some(self.hwnd), WM_COMMAND, click, LPARAM(0)) };
+        if let Some(click) = toolbar_click(cmd) {
+            // SAFETY: a verified VLC window and value-only message parameters.
+            let _ = unsafe { PostMessageW(Some(self.hwnd), WM_COMMAND, click, LPARAM(0)) };
+        } else if let Some((key, down)) = playlist_key(cmd) {
+            // The release sets the previous-state and transition bits in the low DWORD.
+            let up = down | (3 << 30);
+            // SAFETY: both messages target only the detected VLC window. They contain
+            // integer key data, without pointers or borrowed storage.
+            unsafe {
+                if PostMessageW(Some(self.hwnd), WM_KEYDOWN, key, LPARAM(down)).is_ok() {
+                    let _ = PostMessageW(Some(self.hwnd), WM_KEYUP, key, LPARAM(up));
+                }
+            }
+        }
     }
 }
 
@@ -115,6 +135,16 @@ pub(super) fn find(previous: Option<Target>) -> Option<(Target, String, MediaPla
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playlist_shortcuts_are_distinct_from_automatic_repeat_resets() {
+        use MediaTransportCommand::*;
+        assert_eq!(playlist_key(ToggleShuffle), Some((WPARAM(82), 0x130001)));
+        assert_eq!(playlist_key(CycleVlcRepeat), Some((WPARAM(76), 0x260001)));
+        assert_eq!(playlist_key(SetRepeat(false)), None);
+        assert_eq!(playlist_key(SetRepeat(true)), None);
+        assert_eq!(playlist_key(PlayPause), None);
+    }
 
     #[test]
     fn uses_vlc_thumbnail_button_ids_and_click_notification() {
