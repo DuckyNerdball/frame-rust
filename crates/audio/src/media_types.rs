@@ -215,7 +215,7 @@ impl MediaMetadataSnapshot {
         !self.title.trim().is_empty() || !self.artist.trim().is_empty()
     }
 
-    /// Caption-only VLC playback has no native transport target.
+    /// VLC playback identified through the Qt window instead of a native media session.
     #[must_use]
     pub fn is_vlc_fallback(&self) -> bool {
         self.source_app_id == "vlc.exe:caption"

@@ -508,11 +508,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let b_prev = draw_control_button(px, vec2<f32>(cx - gap, cy), rad * 0.90, 0, select(0.0, 1.0, abs(hovered_btn - 0.0) < 0.25), is_playing_raw, 0.0, acc_c);
         let b_play = draw_control_button(px, vec2<f32>(cx, cy), rad * 1.12, 1, select(0.0, 1.0, abs(hovered_btn - 1.0) < 0.25), is_playing_raw, 0.0, acc_c);
         let b_next = draw_control_button(px, vec2<f32>(cx + gap, cy), rad * 0.90, 2, select(0.0, 1.0, abs(hovered_btn - 2.0) < 0.25), is_playing_raw, 0.0, acc_c);
-        let b_rep  = draw_control_button(px, vec2<f32>(cx + gap * 2.0, cy), rad * 0.90, 3, select(0.0, 1.0, abs(hovered_btn - 3.0) < 0.25), is_playing_raw, select(0.0, 1.0, repeat_on), acc_c);
         stage = mix(stage, vec4<f32>(b_prev.rgb, 1.0), b_prev.a);
         stage = mix(stage, vec4<f32>(b_play.rgb, 1.0), b_play.a);
         stage = mix(stage, vec4<f32>(b_next.rgb, 1.0), b_next.a);
-        stage = mix(stage, vec4<f32>(b_rep.rgb, 1.0), b_rep.a);
+        if ((control_bits & 16u) == 0u) {
+            let b_rep  = draw_control_button(px, vec2<f32>(cx + gap * 2.0, cy), rad * 0.90, 3, select(0.0, 1.0, abs(hovered_btn - 3.0) < 0.25), is_playing_raw, select(0.0, 1.0, repeat_on), acc_c);
+            stage = mix(stage, vec4<f32>(b_rep.rgb, 1.0), b_rep.a);
+        }
     }
 
     // 5. Peak-Craft Audio Visualizer (pearlescent frosted-white core + gentle tinted glow — never muddy!)

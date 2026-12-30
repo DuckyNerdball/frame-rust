@@ -1,8 +1,9 @@
 //! VLC 3 can play audio without publishing a Windows media session.
-use super::{MediaMetadataSnapshot, MediaPlaybackState, MediaSourceFilter};
-use windows::Win32::Foundation::{HWND, LPARAM};
+use super::{MediaMetadataSnapshot, MediaPlaybackState, MediaSourceFilter, MediaTransportCommand};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId,
+    EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId, PostMessageW,
+    WM_APPCOMMAND,
 };
 use windows::core::BOOL;
 
@@ -16,9 +17,61 @@ fn title(caption: &str) -> Option<&str> {
     (!track.is_empty() && suffix.split_whitespace().any(|s| s == "VLC")).then_some(track)
 }
 
-/// Only inspect a caption further when its owner is VLC with an active audio stream.
-/// A browser tab with a VLC-like title or an idle playlist must not become Now Playing.
-pub(super) fn playing_title() -> Option<String> {
+/// A previously observed VLC player. The window can disappear between polls.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Target {
+    hwnd: HWND,
+    pid: u32,
+}
+
+fn owner(hwnd: HWND) -> u32 {
+    let mut pid = 0;
+    // SAFETY: pid is writable for the duration of the call.
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    pid
+}
+
+// VLC 3's Qt MainInterface handles these WM_APPCOMMAND media codes directly.
+fn app_command(cmd: MediaTransportCommand) -> Option<isize> {
+    let code = match cmd {
+        MediaTransportCommand::Previous => 12,
+        MediaTransportCommand::PlayPause => 14,
+        MediaTransportCommand::Next => 11,
+        _ => return None,
+    };
+    Some(code << 16)
+}
+
+impl Target {
+    pub(super) fn send(self, cmd: MediaTransportCommand) {
+        let Some(command) = app_command(cmd) else {
+            return;
+        };
+        if self.pid == 0 || owner(self.hwnd) != self.pid {
+            return;
+        }
+        // SAFETY: the target is a verified VLC window. Both message parameters are
+        // values, with no borrowed data that could expire before delivery.
+        let _ = unsafe {
+            PostMessageW(
+                Some(self.hwnd),
+                WM_APPCOMMAND,
+                WPARAM(self.hwnd.0 as usize),
+                LPARAM(command),
+            )
+        };
+    }
+}
+
+#[derive(Default)]
+struct Search {
+    previous: Option<Target>,
+    found: Option<(Target, String, MediaPlaybackState)>,
+}
+
+/// An inactive stream can only retain the exact player we were already tracking.
+/// Continue enumerating after a paused match to prefer a playing VLC instance.
+pub(super) fn find(previous: Option<Target>) -> Option<(Target, String, MediaPlaybackState)> {
     unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
         // VLC 3 on Windows uses Qt. Skip unrelated windows before reading captions.
         let mut class = [0u16; 64];
@@ -37,28 +90,47 @@ pub(super) fn playing_title() -> Option<String> {
         let Some(track) = title(&caption) else {
             return BOOL(1);
         };
-        let mut pid = 0;
-        // SAFETY: pid is writable for the duration of the call.
-        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
-        if !crate::wasapi::process_exe_name(pid).is_some_and(|s| s.eq_ignore_ascii_case("vlc.exe"))
-            || !crate::wasapi::has_active_stream(pid)
-        {
+        let pid = owner(hwnd);
+        let exe = crate::wasapi::process_exe_name(pid);
+        if !exe.is_some_and(|s| s.eq_ignore_ascii_case("vlc.exe")) {
             return BOOL(1);
         }
-        // SAFETY: data points to the exclusive result for this synchronous enumeration.
-        unsafe { *(data.0 as *mut Option<String>) = Some(track.to_owned()) };
-        BOOL(0)
+        // SAFETY: data points to the exclusive search for this synchronous enumeration.
+        let search = unsafe { &mut *(data.0 as *mut Search) };
+        let target = Target { hwnd, pid };
+        if crate::wasapi::has_active_stream(pid) {
+            search.found = Some((target, track.to_owned(), MediaPlaybackState::Playing));
+            return BOOL(0);
+        }
+        if search.previous == Some(target) {
+            search.found = Some((target, track.to_owned(), MediaPlaybackState::Paused));
+        }
+        BOOL(1)
     }
 
-    let mut result: Option<String> = None;
-    // SAFETY: result remains alive and exclusive until EnumWindows returns.
-    let _ = unsafe { EnumWindows(Some(visit), LPARAM((&raw mut result) as isize)) };
-    result
+    let mut search = Search {
+        previous,
+        found: None,
+    };
+    // SAFETY: search remains alive and exclusive until EnumWindows returns.
+    let _ = unsafe { EnumWindows(Some(visit), LPARAM((&raw mut search) as isize)) };
+    search.found
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sends_only_supported_vlc_commands_in_the_high_word() {
+        use MediaTransportCommand::*;
+        assert_eq!(app_command(Previous), Some(12 << 16));
+        assert_eq!(app_command(PlayPause), Some(14 << 16));
+        assert_eq!(app_command(Next), Some(11 << 16));
+        assert_eq!(app_command(SetRepeat(true)), None);
+        assert_eq!(app_command(SeekToStart), None);
+        assert_eq!(app_command(ToggleShuffle), None);
+    }
 
     #[test]
     fn extracts_track_without_splitting_hyphenated_titles() {

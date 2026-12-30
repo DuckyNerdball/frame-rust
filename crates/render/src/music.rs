@@ -762,6 +762,15 @@ impl MusicRenderer {
         self.spectrum = snap;
     }
 
+    fn control_layout(&self, width: u32, height: u32) -> StageLayout {
+        let layout = compute_stage_layout(width, height, &self.config);
+        if self.media.is_vlc_fallback() {
+            layout.without_repeat()
+        } else {
+            layout.with_shuffle(self.media.shuffle.is_some())
+        }
+    }
+
     /// Hit-tests the desktop transport control buttons at physical coordinate `(px, py)`.
     #[must_use]
     pub fn hit_test_control(
@@ -771,11 +780,9 @@ impl MusicRenderer {
         px: f32,
         py: f32,
     ) -> Option<MusicControlButton> {
-        let layout = compute_stage_layout(width.max(1), height.max(1), &self.config)
-            .with_shuffle(self.media.shuffle.is_some());
-        let enabled = self.config.show_controls && !self.media.is_vlc_fallback();
-        layout
-            .hit_test_control(px, py, enabled)
+        self.control_layout(width.max(1), height.max(1))
+            .hit_test_control(px, py, self.config.show_controls)
+            .filter(|b| *b != MusicControlButton::Repeat || !self.media.is_vlc_fallback())
             .filter(|b| *b != MusicControlButton::Shuffle || self.media.shuffle.is_some())
     }
 
@@ -946,8 +953,7 @@ impl MusicRenderer {
         let is_playing = self.is_playing();
         let w = width.max(1);
         let h = height.max(1);
-        let layout =
-            compute_stage_layout(w, h, &self.config).with_shuffle(self.media.shuffle.is_some());
+        let layout = self.control_layout(w, h);
         let pos_sec = self.extrapolated_position();
         let dur_sec = self.media.duration_sec.max(0.0);
         let progress_01 = if dur_sec > 0.01 {
@@ -1006,15 +1012,18 @@ impl MusicRenderer {
             None => -1.0,
         };
         // Bit 0 shows controls, bit 1 enables repeat, bits 2/3 mark shuffle support/state.
-        let controls_flag = if self.config.show_controls && !self.media.is_vlc_fallback() {
+        // Bit 4 restricts caption-based VLC to Previous, Play/Pause and Next.
+        let controls_flag = if !self.config.show_controls {
+            0.0
+        } else if self.media.is_vlc_fallback() {
+            17.0
+        } else {
             let shuffle = match self.media.shuffle {
                 None => 0,
                 Some(false) => 4,
                 Some(true) => 12,
             };
             (1 | (u8::from(self.repeat_enabled) << 1) | shuffle) as f32
-        } else {
-            0.0
         };
 
         let mut custom = self.custom_params;
