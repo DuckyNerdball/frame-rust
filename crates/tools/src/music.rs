@@ -311,6 +311,171 @@ fn resolve_music_config(
     )
 }
 
+const EMPTY_TRACK_GRACE: Duration = Duration::from_millis(600);
+const ARTLESS_HOLD_GRACE: Duration = Duration::from_millis(800);
+
+/// Smooths brief SMTC glitches during browser track switches so the card never flashes back to
+/// the idle vinyl disc when metadata momentarily clears or a thumbnail arrives a few ticks late.
+#[derive(Default)]
+struct MediaSwitchGrace {
+    track_key: String,
+    empty_track_since: Option<Instant>,
+    artless_since: Option<Instant>,
+    has_shown_art: bool,
+    prev_cover: Option<std::sync::Arc<frame_audio::MediaCover>>,
+    prev_bytes: Option<std::sync::Arc<[u8]>>,
+    last_delivered: Option<frame_audio::MediaMetadataSnapshot>,
+    effective_thumb_rev: u64,
+    last_smtc_thumb_rev: u64,
+}
+
+impl MediaSwitchGrace {
+    fn filter(
+        &mut self,
+        mut snap: frame_audio::MediaMetadataSnapshot,
+        now: Instant,
+    ) -> Option<frame_audio::MediaMetadataSnapshot> {
+        let smtc_thumb_changed = snap.thumbnail_rev != self.last_smtc_thumb_rev;
+        if smtc_thumb_changed {
+            self.last_smtc_thumb_rev = snap.thumbnail_rev;
+        }
+
+        if !snap.has_track_info() {
+            if self.has_shown_art {
+                let since = self.empty_track_since.get_or_insert(now);
+                if now.saturating_duration_since(*since) < EMPTY_TRACK_GRACE {
+                    return None;
+                }
+            }
+            let was_showing_art = self.has_shown_art;
+            self.empty_track_since = None;
+            self.artless_since = None;
+            self.track_key.clear();
+            self.has_shown_art = false;
+            self.prev_cover = None;
+            self.prev_bytes = None;
+            if smtc_thumb_changed || was_showing_art {
+                self.effective_thumb_rev = self.effective_thumb_rev.wrapping_add(1);
+            }
+            snap.thumbnail_rev = self.effective_thumb_rev;
+            self.last_delivered = Some(snap.clone());
+            return Some(snap);
+        }
+        self.empty_track_since = None;
+
+        let key = format!(
+            "{}|{}|{}",
+            snap.title.trim().to_lowercase(),
+            snap.artist.trim().to_lowercase(),
+            snap.album_title.trim().to_lowercase()
+        );
+        if key != self.track_key {
+            self.track_key = key;
+        }
+
+        if snap.thumbnail_bytes.is_some() {
+            let was_showing_art = self.has_shown_art;
+            self.artless_since = None;
+            self.has_shown_art = true;
+            self.prev_cover = snap.cover.clone();
+            self.prev_bytes = snap.thumbnail_bytes.clone();
+            if smtc_thumb_changed || !was_showing_art {
+                self.effective_thumb_rev = self.effective_thumb_rev.wrapping_add(1);
+            }
+        } else if self.has_shown_art {
+            // Keep the previous cover briefly while SMTC retries missing or filtered artwork.
+            // Do not reset `artless_since` across rapid artless skips so hold stays bounded.
+            let since = self.artless_since.get_or_insert(now);
+            if now.saturating_duration_since(*since) >= ARTLESS_HOLD_GRACE {
+                self.artless_since = None;
+                self.has_shown_art = false;
+                self.prev_cover = None;
+                self.prev_bytes = None;
+                self.effective_thumb_rev = self.effective_thumb_rev.wrapping_add(1);
+            } else {
+                snap.cover = self.prev_cover.clone();
+            }
+        } else {
+            self.artless_since = None;
+            if smtc_thumb_changed {
+                self.effective_thumb_rev = self.effective_thumb_rev.wrapping_add(1);
+            }
+        }
+        snap.thumbnail_rev = self.effective_thumb_rev;
+        self.last_delivered = Some(snap.clone());
+        Some(snap)
+    }
+
+    fn has_pending_flush(&self, now: Instant) -> bool {
+        let empty_due = self
+            .empty_track_since
+            .is_some_and(|s| now.saturating_duration_since(s) >= EMPTY_TRACK_GRACE);
+        let artless_due = self
+            .artless_since
+            .is_some_and(|s| now.saturating_duration_since(s) >= ARTLESS_HOLD_GRACE);
+        empty_due || artless_due
+    }
+
+    fn flush_if_due(
+        &mut self,
+        latest: frame_audio::MediaMetadataSnapshot,
+        now: Instant,
+    ) -> Option<frame_audio::MediaMetadataSnapshot> {
+        if self.has_pending_flush(now) && (self.artless_since.is_some() || !latest.has_track_info())
+        {
+            self.filter(latest, now)
+        } else {
+            None
+        }
+    }
+
+    fn delivered_or(
+        &self,
+        fallback: frame_audio::MediaMetadataSnapshot,
+    ) -> frame_audio::MediaMetadataSnapshot {
+        if !fallback.has_track_info()
+            && self.empty_track_since.is_some()
+            && let Some(ref held) = self.last_delivered
+        {
+            return held.clone();
+        }
+        fallback
+    }
+
+    fn prepare_reapply(
+        &mut self,
+        raw_latest: frame_audio::MediaMetadataSnapshot,
+        now: Instant,
+    ) -> frame_audio::MediaMetadataSnapshot {
+        let mut snap = self
+            .filter(raw_latest, now)
+            .or_else(|| self.last_delivered.clone())
+            .unwrap_or_default();
+        if snap.thumbnail_bytes.is_none() && self.has_shown_art {
+            snap.thumbnail_bytes = self.prev_bytes.clone();
+            snap.cover = self.prev_cover.clone();
+        }
+        // A fresh MusicRenderer initializes `last_thumbnail_rev` to 0; keep effective_thumb_rev
+        // non-zero when artwork is active so the initial reapply never skips the upload.
+        if self.effective_thumb_rev == 0 && (snap.thumbnail_bytes.is_some() || self.has_shown_art) {
+            self.effective_thumb_rev = 1;
+        }
+        snap.thumbnail_rev = self.effective_thumb_rev;
+        self.last_delivered = Some(snap.clone());
+        snap
+    }
+
+    fn reapply_to(
+        &mut self,
+        bundle: &mut MusicRenderBundle,
+        raw_latest: frame_audio::MediaMetadataSnapshot,
+        now: Instant,
+    ) {
+        let snap = self.prepare_reapply(raw_latest, now);
+        bundle.update_media(snap);
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RepeatAction {
     None,
@@ -553,6 +718,8 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
             ),
         exclude_browsers,
     );
+    #[cfg(windows)]
+    smtc_monitor.set_on_change(host.wake_callback());
     // Audio capture is also needed when the selected background scene reads audio uniforms.
     let scene_needs_audio = !settings.sound_reaction_off
         && bundle_opt
@@ -561,8 +728,10 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
             .is_some_and(SceneRenderer::uses_audio);
     let mut audio_capture =
         (render_cfg.visualizer_enabled || scene_needs_audio).then(WasapiLoopbackCapture::start);
+    let mut audio_is_paused = false;
     let mut media_rev = 0u64;
     let mut timeline_rev = 0u64;
+    let mut switch_grace = MediaSwitchGrace::default();
 
     let mut tray = if !no_tray {
         SystemTrayIcon::new("frame-rust — Now Playing").ok()
@@ -595,10 +764,11 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
 
     // Sync initial snapshot before revealing so frame 1 already displays current track/artwork.
     if let Some(ref mut bundle) = bundle_opt {
-        if let Some(snap) = smtc_monitor.snapshot_if_changed(&mut media_rev) {
-            bundle.update_media(snap);
-        } else {
-            bundle.update_media(smtc_monitor.latest());
+        let initial_snap = smtc_monitor
+            .snapshot_if_changed(&mut media_rev)
+            .unwrap_or_else(|| smtc_monitor.latest());
+        if let Some(filtered) = switch_grace.filter(initial_snap, Instant::now()) {
+            bundle.update_media(filtered);
         }
         bundle.drain_scene_sound_ops();
     }
@@ -641,6 +811,8 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
     // Drain any pre-existing latched mouse clicks before entering the event loop.
     let _ = host.take_raw_left_button_events();
     let (mut prev_lbutton_down, _) = host.poll_left_mouse_button();
+    // There is no volume to change here, but unread changes would fill the manager's pipe.
+    let _live_sound = crate::live_sound::LiveSound::start(args);
 
     while !stop_flag.load(Ordering::Acquire) {
         transition.tick();
@@ -685,7 +857,11 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
                                 we_assets,
                             )?;
                             fresh.renderer.set_repeat_enabled(repeat.is_enabled());
-                            fresh.update_media(smtc_monitor.latest());
+                            switch_grace.reapply_to(
+                                &mut fresh,
+                                smtc_monitor.latest(),
+                                Instant::now(),
+                            );
                             fresh.drain_scene_sound_ops();
                             bundle_opt = Some(fresh);
                             scene_time = 0.0;
@@ -716,7 +892,7 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
                     bundle.surfaces.remove(lost);
                 }
                 bundle.sync_with_host(&host)?;
-                bundle.update_media(smtc_monitor.latest());
+                switch_grace.reapply_to(bundle, smtc_monitor.latest(), Instant::now());
                 unpainted = crate::unpainted_monitors(&host);
                 crate::owe_new_windows_a_frame(&mut unpainted, &ev.topology_diff);
             }
@@ -735,7 +911,10 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
                     }
                     previous_scene_cursor = None;
                     last_scene_tick = None;
-                    if let Some(ref audio) = audio_capture {
+                    if let Some(ref audio) = audio_capture
+                        && !audio_is_paused
+                    {
+                        audio_is_paused = true;
                         audio.set_paused(true);
                     }
                     if let Some(ref bundle) = bundle_opt {
@@ -749,9 +928,6 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
             }
             if was_all_paused {
                 was_all_paused = false;
-                if let Some(ref audio) = audio_capture {
-                    audio.set_paused(false);
-                }
                 // Discard mouse clicks made inside fullscreen games/apps while paused.
                 let _ = host.take_raw_left_button_events();
                 let (down, _) = host.poll_left_mouse_button();
@@ -765,23 +941,43 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
 
             // Pull SMTC updates with lock-free revision gating (single lock/clone per update).
             if let Some(snap) = smtc_monitor.snapshot_if_changed(&mut media_rev) {
-                bundle.update_media(snap);
+                if let Some(filtered) = switch_grace.filter(snap, Instant::now()) {
+                    bundle.update_media(filtered);
+                }
                 let _ = smtc_monitor.timeline_if_changed(&mut timeline_rev);
             } else if smtc_monitor
                 .timeline_if_changed(&mut timeline_rev)
                 .is_some()
             {
                 let latest = smtc_monitor.latest();
-                bundle.update_media(latest);
+                if let Some(filtered) = switch_grace.filter(latest, Instant::now()) {
+                    bundle.update_media(filtered);
+                }
+            } else {
+                let now = Instant::now();
+                if switch_grace.has_pending_flush(now)
+                    && let Some(filtered) = switch_grace.flush_if_due(smtc_monitor.latest(), now)
+                {
+                    bundle.update_media(filtered);
+                }
             }
 
+            // Pause WASAPI loopback capture when IDLE or paused (unless a background scene
+            // reacts to audio), and resume immediately when playback starts.
             if let Some(ref audio) = audio_capture {
-                let spectrum = audio.snapshot();
-                if scene_needs_audio && let Some(scene) = &bundle.scene {
-                    scene.set_audio_spectrum(spectrum);
+                let want_audio_paused = !scene_needs_audio && !bundle.renderer.is_playing();
+                if want_audio_paused != audio_is_paused {
+                    audio_is_paused = want_audio_paused;
+                    audio.set_paused(want_audio_paused);
                 }
-                if render_cfg.visualizer_enabled {
-                    bundle.renderer.update_spectrum(spectrum);
+                if !want_audio_paused {
+                    let spectrum = audio.snapshot();
+                    if scene_needs_audio && let Some(scene) = &bundle.scene {
+                        scene.set_audio_spectrum(spectrum);
+                    }
+                    if render_cfg.visualizer_enabled {
+                        bundle.renderer.update_spectrum(spectrum);
+                    }
                 }
             }
 
@@ -827,7 +1023,11 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
                     );
                 }
                 bundle.renderer.set_hovered_control(hovered);
-                if clicked && let Some(btn) = hovered {
+                // Keep hover feedback active in IDLE, but ignore clicks and emit no commands.
+                if clicked
+                    && bundle.renderer.has_track_info()
+                    && let Some(btn) = hovered
+                {
                     match btn {
                         MusicControlButton::Previous => {
                             if repeat.cancel_on_manual_skip() {
@@ -848,8 +1048,11 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
                             }
                             smtc_monitor.send_transport(MediaTransportCommand::Next);
                         }
+                        MusicControlButton::Shuffle => {
+                            smtc_monitor.send_transport(MediaTransportCommand::ToggleShuffle);
+                        }
                         MusicControlButton::Repeat => {
-                            let snap = smtc_monitor.latest();
+                            let snap = switch_grace.delivered_or(smtc_monitor.latest());
                             let enabled = repeat.toggle(&snap, Instant::now());
                             bundle.renderer.set_repeat_enabled(enabled);
                             smtc_monitor.send_transport(MediaTransportCommand::SetRepeat(enabled));
@@ -887,7 +1090,7 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
             // Per-track Repeat controller: automatically disables Repeat when switching tracks
             // or closing media, and loops browsers smoothly via `SeekToStart`.
             if repeat.is_enabled() {
-                let snap = smtc_monitor.latest();
+                let snap = switch_grace.delivered_or(smtc_monitor.latest());
                 match repeat.tick(&snap, Instant::now()) {
                     RepeatAction::None => {}
                     RepeatAction::SendSetRepeat(enabled) => {
@@ -1051,7 +1254,7 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
                 we_assets,
             )?;
             fresh.renderer.set_repeat_enabled(repeat.is_enabled());
-            fresh.update_media(smtc_monitor.latest());
+            switch_grace.reapply_to(&mut fresh, smtc_monitor.latest(), Instant::now());
             fresh.drain_scene_sound_ops();
             if let Some(scene) = &fresh.scene {
                 scene_time = scene.resume_time(scene_time);
@@ -1079,7 +1282,9 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{OutdatedDisplays, RepeatAction, RepeatController, resolve_background};
+    use super::{
+        MediaSwitchGrace, OutdatedDisplays, RepeatAction, RepeatController, resolve_background,
+    };
     use frame_audio::{MediaMetadataSnapshot, MediaPlaybackState};
     use std::time::{Duration, Instant};
 
@@ -1221,5 +1426,130 @@ mod tests {
         assert!(!outdated.due(["b"].into_iter(), |_| false));
         outdated.record("a", true);
         assert!(!outdated.due(displays(), |_| false));
+    }
+
+    #[test]
+    fn switch_grace_holds_previous_cover_through_empty_and_artless_glitches() {
+        let mut g = MediaSwitchGrace::default();
+        let t0 = Instant::now();
+        let mut song_a = track("Chrome", "Song A", "Artist A", 10.0, 200.0);
+        song_a.thumbnail_bytes = Some(std::sync::Arc::from(vec![1u8; 16]));
+        song_a.thumbnail_rev = 1;
+        let first = g.filter(song_a, t0).expect("initial track");
+        let rev_a = first.thumbnail_rev;
+
+        // Transient empty tick within 600ms is ignored.
+        let empty = MediaMetadataSnapshot {
+            thumbnail_rev: 2,
+            ..Default::default()
+        };
+        assert!(
+            g.filter(empty.clone(), t0 + Duration::from_millis(200))
+                .is_none()
+        );
+
+        // Flushing after 600ms elapsed since the first empty tick releases cleanly.
+        let flushed = g
+            .flush_if_due(empty, t0 + Duration::from_millis(850))
+            .expect("empty grace expired");
+        assert!(!flushed.has_track_info());
+        assert_ne!(flushed.thumbnail_rev, rev_a);
+
+        // Re-seed track A with art, then switch to track B without art yet: keep rev until 800ms.
+        let mut song_a2 = track("Chrome", "Song A", "Artist A", 15.0, 200.0);
+        song_a2.thumbnail_bytes = Some(std::sync::Arc::from(vec![2u8; 16]));
+        song_a2.thumbnail_rev = 3;
+        let rev_a2 = g
+            .filter(song_a2, t0 + Duration::from_secs(1))
+            .unwrap()
+            .thumbnail_rev;
+
+        let mut song_b = track("Chrome", "Song B", "Artist B", 0.0, 180.0);
+        song_b.thumbnail_rev = 4;
+        let held = g
+            .filter(song_b.clone(), t0 + Duration::from_millis(1200))
+            .unwrap();
+        assert_eq!(held.thumbnail_rev, rev_a2);
+
+        let released = g
+            .flush_if_due(song_b, t0 + Duration::from_millis(2100))
+            .expect("artless hold expired");
+        assert_ne!(released.thumbnail_rev, rev_a2);
+    }
+
+    #[test]
+    fn switch_grace_guards_flush_preserves_delivered_and_reapplies_nonzero_rev() {
+        let mut g = MediaSwitchGrace::default();
+        let t0 = Instant::now();
+        let mut song_a = track("Chrome", "Song A", "Artist A", 12.0, 200.0);
+        song_a.thumbnail_bytes = Some(std::sync::Arc::from(vec![3u8; 16]));
+        song_a.thumbnail_rev = 0;
+        let first = g.filter(song_a.clone(), t0).expect("initial track");
+        assert_eq!(first.thumbnail_rev, 1);
+        assert!(!g.has_pending_flush(t0));
+
+        // Same-album track switch with identical thumbnail bytes keeps rev steady.
+        let mut song_b = track("Chrome", "Song B", "Artist A", 0.0, 180.0);
+        song_b.thumbnail_bytes = Some(std::sync::Arc::from(vec![3u8; 16]));
+        song_b.thumbnail_rev = 0;
+        let same_art = g.filter(song_b, t0 + Duration::from_millis(100)).unwrap();
+        assert_eq!(same_art.thumbnail_rev, first.thumbnail_rev);
+
+        // Transient empty tick keeps delivered_or returning the held track and arms flush.
+        let empty = MediaMetadataSnapshot::default();
+        assert!(
+            g.filter(empty.clone(), t0 + Duration::from_millis(200))
+                .is_none()
+        );
+        assert!(!g.has_pending_flush(t0 + Duration::from_millis(400)));
+        assert!(g.delivered_or(empty.clone()).has_track_info());
+        assert!(g.has_pending_flush(t0 + Duration::from_millis(850)));
+
+        // Reapplying during empty grace restores held art with non-zero thumbnail_rev.
+        let reapplied = g.prepare_reapply(empty.clone(), t0 + Duration::from_millis(300));
+        assert!(reapplied.has_track_info());
+        assert!(reapplied.thumbnail_bytes.is_some());
+        assert!(reapplied.thumbnail_rev >= 1);
+
+        // After empty grace expires, flush clears held state and delivered_or returns empty.
+        let flushed = g
+            .flush_if_due(empty.clone(), t0 + Duration::from_millis(850))
+            .expect("empty grace expired");
+        assert!(!flushed.has_track_info());
+        assert!(!g.delivered_or(empty).has_track_info());
+    }
+
+    #[test]
+    fn switch_grace_does_not_reset_artless_deadline_on_rapid_skips() {
+        let mut g = MediaSwitchGrace::default();
+        let t0 = Instant::now();
+        let mut song_a = track("Chrome", "Song A", "Artist A", 5.0, 200.0);
+        song_a.thumbnail_bytes = Some(std::sync::Arc::from(vec![9u8; 16]));
+        song_a.thumbnail_rev = 1;
+        let rev_a = g.filter(song_a, t0).unwrap().thumbnail_rev;
+
+        let mut song_b = track("Chrome", "Song B", "Artist B", 0.0, 180.0);
+        song_b.thumbnail_rev = 2;
+        assert_eq!(
+            g.filter(song_b, t0 + Duration::from_millis(100))
+                .unwrap()
+                .thumbnail_rev,
+            rev_a
+        );
+
+        let mut song_c = track("Chrome", "Song C", "Artist C", 0.0, 180.0);
+        song_c.thumbnail_rev = 2;
+        assert_eq!(
+            g.filter(song_c.clone(), t0 + Duration::from_millis(600))
+                .unwrap()
+                .thumbnail_rev,
+            rev_a
+        );
+        // 800ms after Song B (at t0 + 900ms), artless grace expires even though Song C arrived at +600ms.
+        assert!(g.has_pending_flush(t0 + Duration::from_millis(900)));
+        let expired = g
+            .flush_if_due(song_c, t0 + Duration::from_millis(900))
+            .expect("artless hold expired without reset");
+        assert_ne!(expired.thumbnail_rev, rev_a);
     }
 }

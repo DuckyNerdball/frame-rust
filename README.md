@@ -78,7 +78,7 @@ There is no account, no telemetry and nothing to pay for.
 
 Windows 10 or 11. From the [latest release](https://github.com/aliumutidiz/frame-rust/releases/latest) take the installer, `frame-rust-*-win64-setup.msi`, or the portable `.zip`.
 
-Free code signing for official Windows releases is provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org); see the [code signing policy](CODE_SIGNING_POLICY.md) for team roles and privacy. Version 3.7.0 and earlier are not signed yet: SmartScreen may ask before the first start, and an antivirus now and then flags a new release by mistake. GitHub builds every file from this repository, and you can check that yours is one of them:
+Free code signing for official Windows releases is provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org); see the [code signing policy](CODE_SIGNING_POLICY.md) for team roles and privacy. Version 3.8.0 and earlier are not signed yet: SmartScreen may ask before the first start, and an antivirus now and then flags a new release by mistake. GitHub builds every file from this repository, and you can check that yours is one of them:
 
 ```powershell
 gh attestation verify <the file you downloaded> --repo aliumutidiz/frame-rust

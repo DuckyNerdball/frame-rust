@@ -280,12 +280,17 @@ fn own_and_foreign_streams(capture: &WasapiLoopbackCapture, other: &OtherAudioMo
         .map(str::to_string)
     };
 
-    let sound = scene_sound();
+    let mut sound = scene_sound();
     assert_own("scene sound", capture, other);
     // A real other app is still noticed while our own sound plays.
     let foreign = mpv("mpv", 3);
     let foreign: Vec<&str> = foreign.iter().map(String::as_str).collect();
     assert_other("native PipeWire player", &foreign, other);
+    // Paused for a while, it lets the output suspend, and it is back once it plays again.
+    sound.set_paused(true);
+    assert!(wait_for(20, || node_state("frame_null").contains("suspended")));
+    sound.set_paused(false);
+    assert!(wait_for(1, || !capture.snapshot().is_silent()));
     drop(sound);
     settle();
 

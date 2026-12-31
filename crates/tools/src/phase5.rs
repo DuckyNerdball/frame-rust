@@ -201,6 +201,8 @@ pub(crate) fn cmd_run_app(args: &[String]) -> Result<(), String> {
     let mut last_pause_check = Instant::now();
     let mut manual_paused = false;
     let mut was_paused = false;
+    // There is no volume to change here, but unread changes would fill the manager's pipe.
+    let _live_sound = crate::live_sound::LiveSound::start(args);
 
     while !stop_flag.load(Ordering::Acquire) {
         if let Some(limit) = max_seconds
@@ -680,6 +682,7 @@ fn forward_common_flags(src: &[String], dst: &mut Vec<String>) {
         "--no-tray",
         "--devtools",
         "--span",
+        frame_scene::LIVE_CHANGES_FLAG,
     ] {
         if has_flag(src, flag) {
             dst.push(flag.into());

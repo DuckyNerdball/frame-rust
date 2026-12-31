@@ -39,7 +39,7 @@ display that has its own wallpaper.
 | Global shortcuts | Through the desktop portal; GNOME 48 or newer |
 | Media information for visualisers | Through MPRIS, without album art |
 | Volume slider of web wallpapers | No effect (the same as on Windows) |
-| Packages | `.deb`, Fedora `.rpm`, Arch `.pkg.tar.zst` from the Arch release workflow, Arch `PKGBUILD` for local builds |
+| Packages | Experimental Flatpak, `.deb`, Fedora `.rpm`, Arch `.pkg.tar.zst` from the Arch release workflow, Arch `PKGBUILD` for local builds |
 | Tested desktops | GNOME 50 mainly; GNOME 51 in a virtual machine; Hyprland basics only |
 
 ## Ubuntu dependencies
@@ -212,6 +212,11 @@ image file that shows no picture at all (damaged, audio only, or a format
 `libmpv` cannot decode) is an error: the worker exits with status 1 without
 signalling the event.
 
+With `--live-changes` a worker reads its volume and mute from stdin while it
+runs, one line of JSON per change, such as
+`{"sound":{"volume":40,"muted":false}}`. It skips lines that it does not know.
+The manager uses this for wallpapers that it starts with sound.
+
 Animated WebP is shown through the web view, because `libmpv` cannot decode it.
 It therefore needs WebKitGTK and uses more memory than other media, ignores
 `--speed` and `--fps`, and keeps a copy of the file under
@@ -281,7 +286,10 @@ linux/packaging/build-arch-in-container.sh  # dist/frame-rust-git-*.pkg.tar.zst
 linux/packaging/build-deb.sh                # dist/frame-rust_<version>_amd64.deb
 linux/packaging/build-rpm-in-container.sh   # dist/frame-rust-<version>-1.fc44.x86_64.rpm and .src.rpm
 linux/packaging/build-appimage.sh           # AppDir, plus an AppImage if appimagetool is installed
+linux/packaging/build-flatpak.sh            # dist/frame-rust-<version>-x86_64.flatpak
 ```
+
+For the experimental Linux bundle, follow the [Flatpak setup guide](linux/FLATPAK.md).
 
 The Fedora container builder packages the working tree: tracked files as they are, plus new files
 in `linux/packaging`. On Fedora, `linux/packaging/build-rpm.sh` does the same without a container

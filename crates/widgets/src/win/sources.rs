@@ -56,17 +56,23 @@ pub fn names(language: &str) -> Names {
     let first = |tag: &str| tag.split(['-', '_']).next().unwrap_or("").to_lowercase();
     // The user's own region of the same language stays: British days are not American ones.
     let own = language.is_empty() || first(&user_language()) == first(language);
-    let locale = (!own).then_some(match first(language).as_str() {
-        "tr" => "tr-TR",
-        "es" => "es-ES",
-        "fr" => "fr-FR",
-        "ru" => "ru-RU",
-        "zh" => "zh-CN",
-        "ar" => "ar-SA",
-        "fa" => "fa-IR",
-        // As the words are for a language the app does not have.
-        _ => "en-US",
-    });
+    let locale = if language.eq_ignore_ascii_case("zh-TW") {
+        Some("zh-TW")
+    } else {
+        (!own).then_some(match first(language).as_str() {
+            "tr" => "tr-TR",
+            "es" => "es-ES",
+            "fr" => "fr-FR",
+            "pt" => "pt-BR",
+            "vi" => "vi-VN",
+            "ru" => "ru-RU",
+            "zh" => "zh-CN",
+            "ar" => "ar-SA",
+            "fa" => "fa-IR",
+            // As the words are for a language the app does not have.
+            _ => "en-US",
+        })
+    };
     let mut names = Names::default();
     let fill = |slot: &mut String, kind: u32| {
         if let Some(text) = locale_text(locale, kind) {

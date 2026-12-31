@@ -167,7 +167,8 @@ Mesa's software Vulkan driver (lavapipe).
 - The box next to them shows what is playing, or **Worker error** if a wallpaper failed.
 
 Most changes on the **Settings** page only take effect after you press **Save & Apply**.
-**Start at login** and the active playlist are saved at once.
+**Start at login**, the active playlist and **Hide the wallpapers that come with Wallpaper Engine**
+are saved at once.
 
 ## Add wallpapers
 
@@ -266,6 +267,13 @@ and Free Catalog wallpapers, and for Workshop wallpapers in a copy outside Steam
 files for good. Wallpapers in a real Steam library are left to Steam: **Hide from Library** takes
 them and items from linked folders out of the list, and **Settings**, **Hidden wallpapers**,
 **Restore All** brings them back. The bin button in the panel does whichever of the three fits.
+
+**Settings**, **Hide the wallpapers that come with Wallpaper Engine** takes all of those out of the
+library, and so out of the rotation. One that is playing stays until you choose another.
+
+**Filter Results**, **With Sound** leaves only wallpapers with sound of their own or with music you
+added. A video whose sound track has nothing on it is left out; in WebM, MKV, AVI and WMV files
+every sound track counts.
 
 ## Try on desktop
 

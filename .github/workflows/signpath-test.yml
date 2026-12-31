@@ -1,0 +1,177 @@
+name: SignPath Test Signing
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test-sign-windows:
+    name: Test Sign Windows Executables & MSI (SignPath test-signing)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install WiX Toolset v5 and UI/Util extensions
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.UI.wixext/5.0.2
+          wix extension add -g WixToolset.Util.wixext/5.0.2
+
+      - name: Build release binaries
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static"
+        run: cargo build --release --locked -p frame-ui -p frame-tools
+
+      - name: Stage unsigned first-party executables
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/unsigned-exes/bin | Out-Null
+          Copy-Item target/release/frame-ui.exe dist/unsigned-exes/frame-rust.exe
+          Copy-Item target/release/frame-tools.exe dist/unsigned-exes/bin/frame-tools.exe
+
+      - name: Upload unsigned executables artifact
+        id: upload-unsigned-exes
+        uses: actions/upload-artifact@v4
+        with:
+          name: signpath-test-unsigned-exes
+          path: dist/unsigned-exes
+          retention-days: 1
+
+      - name: Sign executables with SignPath (test-signing)
+        id: sign-exes
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: 3f4da73b-d2ee-4b86-913a-fb9b1230113b
+          project-slug: frame-rust
+          signing-policy-slug: test-signing
+          artifact-configuration-slug: executables
+          github-artifact-id: ${{ steps.upload-unsigned-exes.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/signed-exes
+
+      - name: Fetch pinned LGPL-2.1 libmpv-2.dll (zhongfly/mpv-winbuild)
+        shell: pwsh
+        run: |
+          $mpvTag = "2026-12-19-af46702b05"
+          $mpvAsset = "mpv-dev-lgpl-x86_64-20261219-git-af46702b05.7z"
+          $expectedArchiveSha256 = "af91fbd64da407caa519c5df7ac045e7306bba08fe71e839b154d835d08012c3"
+          $expectedDllSha256 = "cf0c240d16cb0c0761c700e9f1ba0a93f0722b77e2241b6521c1cd625665d069"
+          $url = "https://github.com/zhongfly/mpv-winbuild/releases/download/$mpvTag/$mpvAsset"
+
+          New-Item -ItemType Directory -Force -Path third_party/mpv | Out-Null
+          $archive = "third_party/mpv/$mpvAsset"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+
+          $actualArchiveSha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
+          if ($actualArchiveSha256 -ne $expectedArchiveSha256) {
+            throw "libmpv archive SHA-256 mismatch: expected $expectedArchiveSha256, got $actualArchiveSha256"
+          }
+
+          7z e $archive "libmpv-2.dll" -o"third_party/mpv" -y
+          if (-not (Test-Path "third_party/mpv/libmpv-2.dll")) { throw "Failed to extract libmpv-2.dll" }
+
+          $actualDllSha256 = (Get-FileHash "third_party/mpv/libmpv-2.dll" -Algorithm SHA256).Hash.ToLower()
+          if ($actualDllSha256 -ne $expectedDllSha256) {
+            throw "libmpv-2.dll SHA-256 mismatch: expected $expectedDllSha256, got $actualDllSha256"
+          }
+
+      - name: Stage signed executables with untouched libmpv-2.dll and build MSI
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/stage/bin, dist/unsigned-msi | Out-Null
+          Copy-Item dist/signed-exes/frame-rust.exe dist/stage/frame-rust.exe
+          Copy-Item dist/signed-exes/bin/frame-tools.exe dist/stage/bin/frame-tools.exe
+          Copy-Item third_party/mpv/libmpv-2.dll dist/stage/bin/libmpv-2.dll
+          Copy-Item LICENSE dist/stage/LICENSE
+          Copy-Item THIRD_PARTY_NOTICES.txt dist/stage/THIRD_PARTY_NOTICES.txt
+
+          $msiOut = "dist/unsigned-msi/frame-rust-signpath-test-win64-setup.msi"
+          wix build installer/frame-rust.wxs `
+            -ext WixToolset.UI.wixext `
+            -ext WixToolset.Util.wixext `
+            -d Version="0.0.1" `
+            -d StageDir="dist/stage" `
+            -d IconPath="crates/ui/assets/app.ico" `
+            -arch x64 `
+            -o "$msiOut"
+
+          Compress-Archive -Path dist/stage/* -DestinationPath "dist/frame-rust-signpath-test-win64-portable.zip" -Force
+
+      - name: Upload unsigned MSI artifact
+        id: upload-unsigned-msi
+        uses: actions/upload-artifact@v4
+        with:
+          name: signpath-test-unsigned-msi
+          path: dist/unsigned-msi
+          retention-days: 1
+
+      - name: Sign MSI with SignPath (test-signing)
+        id: sign-msi
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: 3f4da73b-d2ee-4b86-913a-fb9b1230113b
+          project-slug: frame-rust
+          signing-policy-slug: test-signing
+          artifact-configuration-slug: msi-installer
+          github-artifact-id: ${{ steps.upload-unsigned-msi.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/signed-msi
+
+      - name: Verify Authenticode signatures and third-party exclusion
+        shell: pwsh
+        run: |
+          $signedFiles = @(
+            "dist/stage/frame-rust.exe",
+            "dist/stage/bin/frame-tools.exe",
+            "dist/signed-msi/frame-rust-signpath-test-win64-setup.msi"
+          )
+
+          foreach ($file in $signedFiles) {
+            if (-not (Test-Path $file)) {
+              throw "Expected signed file missing: $file"
+            }
+            $sig = Get-AuthenticodeSignature -FilePath $file
+            Write-Host "=== $file ==="
+            Write-Host "Status: $($sig.Status)"
+            Write-Host "StatusMessage: $($sig.StatusMessage)"
+            if ($null -eq $sig.SignerCertificate) {
+              throw "No Authenticode signature found on $file"
+            }
+            Write-Host "Subject: $($sig.SignerCertificate.Subject)"
+            Write-Host "Issuer:  $($sig.SignerCertificate.Issuer)"
+            Write-Host "Thumbprint: $($sig.SignerCertificate.Thumbprint)"
+            if ($null -ne $sig.TimeStamperCertificate) {
+              Write-Host "Timestamp: $($sig.TimeStamperCertificate.Subject)"
+            }
+          }
+
+          # Verify third-party libmpv-2.dll remains untouched and unsigned by SignPath
+          $dllPath = "dist/stage/bin/libmpv-2.dll"
+          $expectedDllSha256 = "cf0c240d16cb0c0761c700e9f1ba0a93f0722b77e2241b6521c1cd625665d069"
+          $actualDllSha256 = (Get-FileHash $dllPath -Algorithm SHA256).Hash.ToLower()
+          if ($actualDllSha256 -ne $expectedDllSha256) {
+            throw "libmpv-2.dll was modified unexpectedly! Got $actualDllSha256"
+          }
+          $dllSig = Get-AuthenticodeSignature -FilePath $dllPath
+          if ($null -ne $dllSig.SignerCertificate) {
+            throw "Third-party libmpv-2.dll must not be signed! Found: $($dllSig.SignerCertificate.Subject)"
+          }
+          Write-Host "Verified: libmpv-2.dll is untouched (SHA-256 matched) and unsigned."
+
+          Write-Host "Executables signing request: ${{ steps.sign-exes.outputs.signing-request-web-url }}"
+          Write-Host "MSI signing request:         ${{ steps.sign-msi.outputs.signing-request-web-url }}"

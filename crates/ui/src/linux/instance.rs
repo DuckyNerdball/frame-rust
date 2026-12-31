@@ -35,8 +35,7 @@ pub struct SingleInstanceGuard {
     socket_path: PathBuf,
     activate_event: ActivateEvent,
     listener: Option<std::thread::JoinHandle<()>>,
-    /// Opened close-on-exec (the `std` default), so workers never inherit the lock.
-    _lock: File,
+    lock: File,
 }
 
 impl SingleInstanceGuard {
@@ -88,7 +87,7 @@ impl SingleInstanceGuard {
             socket_path,
             activate_event,
             listener: Some(listener),
-            _lock: lock,
+            lock,
         }))
     }
 
@@ -108,6 +107,9 @@ impl Drop for SingleInstanceGuard {
             let _ = listener.join();
         }
         let _ = fs::remove_file(&self.socket_path);
+        // A concurrent fork can hold a copy of the descriptor until exec.
+        // Release the lock explicitly once the socket is gone.
+        let _ = flock(&self.lock, FlockOperation::Unlock);
     }
 }
 

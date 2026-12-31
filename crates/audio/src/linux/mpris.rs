@@ -691,6 +691,7 @@ fn snapshot_of(shared: &Arc<Shared>, player: Option<&Player>) -> MediaMetadataSn
     };
     MediaMetadataSnapshot {
         source_app_id: player.source.clone(),
+        shuffle: None,
         thumbnail_bytes,
         thumbnail_rev,
         cover,
@@ -836,7 +837,9 @@ fn send_command(conn: &Connection, player: &mut Player, cmd: MediaTransportComma
         MediaTransportCommand::PlayPause => "PlayPause",
         MediaTransportCommand::Next => "Next",
         // Windows-only SMTC repeat/seek commands; Linux MPRIS support can follow separately.
-        MediaTransportCommand::SetRepeat(_) | MediaTransportCommand::SeekToStart => return,
+        MediaTransportCommand::SetRepeat(_)
+        | MediaTransportCommand::ToggleShuffle
+        | MediaTransportCommand::SeekToStart => return,
     };
     let reply: zbus::Result<()> = call(conn, &player.owner, PATH, PLAYER, method, &());
     player.called(&reply);

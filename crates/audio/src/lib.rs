@@ -12,7 +12,7 @@ pub mod sound;
 #[cfg_attr(not(windows), path = "wasapi_unsupported.rs")]
 pub mod wasapi;
 
-pub use cover::{CoverColors, MediaCover, without_player_frame};
+pub use cover::{CoverColors, MediaCover, is_browser_app_icon, without_player_frame};
 pub use fft::{AudioSpectrumSnapshot, BANDS_PER_CHANNEL, FFT_SIZE, SpectrumAnalyzer};
 #[cfg(target_os = "linux")]
 pub use linux::{OtherAudioMonitor, SmtcMediaMonitor, WasapiLoopbackCapture};

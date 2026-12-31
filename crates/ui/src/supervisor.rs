@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use frame_scene::{AppSettings, StreamTelemetry};
+use frame_scene::{AppSettings, LIVE_CHANGES_FLAG, StreamTelemetry, WallpaperSound, WorkerChange};
 use serde::Serialize;
 
 use crate::i18n::{tr_fmt, tr_or};
@@ -158,9 +158,8 @@ struct RetiringWorker {
     /// The monitors that take over from a split all-displays worker.
     #[cfg(windows)]
     heirs: Vec<String>,
-    /// Kept so that the worker can come back if its replacement fails (#86).
-    #[cfg(windows)]
     wallpaper_path: PathBuf,
+    /// Kept so that the worker can come back if its replacement fails (#86).
     #[cfg(windows)]
     title: String,
     #[cfg(windows)]
@@ -396,14 +395,14 @@ impl WallpaperSupervisor {
 
         // Collect previously active children so they stay visible on the desktop while the
         // new worker initializes, then retire cleanly the instant frame 1 signals readiness.
-        let mut old_children: Vec<Child> = Vec::new();
+        let mut old_children: Vec<(Child, PathBuf)> = Vec::new();
         let mut split: Option<WorkerSlot> = None;
         let mut flushed_bytes: u64 = 0;
         if key == "default" {
             for (_, mut slot) in std::mem::take(&mut self.workers) {
                 flushed_bytes = flushed_bytes.saturating_add(take_slot_bytes(&slot.telemetry));
                 if let Some(c) = slot.child.take() {
-                    old_children.push(c);
+                    old_children.push((c, slot.wallpaper_path));
                 }
             }
         } else {
@@ -415,7 +414,7 @@ impl WallpaperSupervisor {
             if let Some(mut old_slot) = self.workers.remove(&key) {
                 flushed_bytes = flushed_bytes.saturating_add(take_slot_bytes(&old_slot.telemetry));
                 if let Some(c) = old_slot.child.take() {
-                    old_children.push(c);
+                    old_children.push((c, old_slot.wallpaper_path));
                 }
             }
         }
@@ -446,7 +445,7 @@ impl WallpaperSupervisor {
             Err(err) => {
                 // New spawn failed immediately: tear down displaced workers cleanly, but leave
                 // an all-displays worker covering the other monitors.
-                for c in old_children {
+                for (c, _) in old_children {
                     terminate_child(c);
                 }
                 if let Some(all) = split {
@@ -461,9 +460,10 @@ impl WallpaperSupervisor {
         self.terminate_retiring_children(&key);
         if !old_children.is_empty() {
             let now = Instant::now();
-            for c in old_children {
+            for (c, wallpaper_path) in old_children {
                 self.retiring.push(RetiringWorker {
                     child: c,
+                    wallpaper_path,
                     monitor_key: key.clone(),
                     ready_event: if split.is_none() {
                         ready_event.take()
@@ -503,6 +503,7 @@ impl WallpaperSupervisor {
             if let Some(child) = all.child.take() {
                 self.retiring.push(RetiringWorker {
                     child,
+                    wallpaper_path: all.wallpaper_path,
                     monitor_key: "default".to_string(),
                     ready_event: None,
                     heirs,
@@ -985,6 +986,32 @@ impl WallpaperSupervisor {
     /// properties or settings take effect with zero desktop flash.
     pub fn reload(&mut self, settings: &AppSettings) -> Result<(), String> {
         self.reload_matching(|_| true, settings)
+    }
+
+    /// Gives the running workers the volume and mute of `settings`. As in [`Self::reload`], a
+    /// worker that exited is started again, and so is one that has to be heard but was started
+    /// muted, because it has not loaded its sound.
+    pub fn update_sound(&mut self, settings: &AppSettings) -> Result<(), String> {
+        if self.paused {
+            return Ok(());
+        }
+        let mut restart: Vec<(String, PathBuf, String)> = Vec::new();
+        for (key, slot) in &mut self.workers {
+            let goes_on = slot.child.as_mut().is_some_and(|child| {
+                slot.quiet || send_sound(child, &slot.wallpaper_path, settings)
+            });
+            if !goes_on {
+                restart.push((key.clone(), slot.wallpaper_path.clone(), slot.title.clone()));
+            }
+        }
+        // They are heard until their replacement has painted.
+        for old in &mut self.retiring {
+            send_sound(&mut old.child, &old.wallpaper_path, settings);
+        }
+        for (key, path, title) in restart {
+            self.apply_on_monitor(&key, path, Some(title), settings)?;
+        }
+        Ok(())
     }
 
     /// Asks the running video workers to play from the start. Those without a play limit, and
@@ -1507,7 +1534,7 @@ impl WallpaperSupervisor {
         #[cfg(target_os = "linux")]
         let result = {
             self.terminate_retiring_children("default");
-            let mut old: Vec<(String, Child)> = Vec::new();
+            let mut old: Vec<(String, Child, PathBuf)> = Vec::new();
             for (key, mut slot) in std::mem::take(&mut self.workers) {
                 if plan.keep.contains(&key) {
                     self.workers.insert(key, slot);
@@ -1517,7 +1544,7 @@ impl WallpaperSupervisor {
                     .completed_network_bytes
                     .saturating_add(take_slot_bytes(&slot.telemetry));
                 if let Some(child) = slot.child.take() {
-                    old.push((key, child));
+                    old.push((key, child, slot.wallpaper_path));
                 }
             }
 
@@ -1546,9 +1573,10 @@ impl WallpaperSupervisor {
                 }
             }
             let to_all = started.iter().any(|(key, _)| key == "default");
-            for (key, child) in old {
+            for (key, child, wallpaper_path) in old {
                 let mut retiring = RetiringWorker {
                     child,
+                    wallpaper_path,
                     monitor_key: key,
                     ready_event: None,
                     heirs: Vec::new(),
@@ -1836,6 +1864,7 @@ impl WallpaperSupervisor {
         }
 
         let (effective_volume, effective_muted) = settings.effective_audio_for_path(wallpaper_path);
+        let audible = !effective_muted && !quiet;
         let mut cmd = Command::new(&self.worker_exe);
         // Keep the title compatible with older Plasma plugins. Only the private
         // compositor interprets this app id as a request to fade in a replacement.
@@ -1863,10 +1892,10 @@ impl WallpaperSupervisor {
         if let Some(dir) = fade_from {
             cmd.arg("--fade-from").arg(dir);
         }
-        if effective_muted || quiet {
-            cmd.arg("--mute");
+        if audible {
+            cmd.arg("--unmute").arg(LIVE_CHANGES_FLAG);
         } else {
-            cmd.arg("--unmute");
+            cmd.arg("--mute");
         }
         if let Some(music) = settings.audio_override_for_path(wallpaper_path).music_path
             && music.is_file()
@@ -1929,13 +1958,17 @@ impl WallpaperSupervisor {
                 .file_name()
                 .and_then(|n| n.to_str())
                 .is_some_and(|n| n.eq_ignore_ascii_case(frame_scene::STREAM_MANIFEST_FILE));
-        cmd.stdin(Stdio::null())
-            .stdout(if is_stream {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
-            .stderr(stderr_stdio);
+        cmd.stdin(if audible {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(if is_stream {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stderr(stderr_stdio);
         #[cfg(windows)]
         cmd.creation_flags(CREATE_NO_WINDOW);
         #[cfg(target_os = "linux")]
@@ -1995,6 +2028,17 @@ pub(crate) fn connected_monitors() -> BTreeSet<String> {
     frame_desktop_host::enumerate_monitors()
         .map(|ms| ms.into_iter().map(|m| m.device_name).collect())
         .unwrap_or_default()
+}
+
+/// Tells a running worker how loud its wallpaper is to be. `false` if it cannot do that.
+fn send_sound(child: &mut Child, wallpaper_path: &Path, settings: &AppSettings) -> bool {
+    let (volume, muted) = settings.effective_audio_for_path(wallpaper_path);
+    let change = WorkerChange::Sound(WallpaperSound { volume, muted });
+    match child.stdin.as_mut() {
+        Some(stdin) => change.send(stdin).is_ok(),
+        // It was started muted.
+        None => muted,
+    }
 }
 
 fn take_slot_bytes(telemetry: &SharedTelemetry) -> u64 {
@@ -2298,7 +2342,6 @@ mod tests {
                 #[cfg(target_os = "linux")]
                 ready_event: OwnedNamedEvent::create(&name),
                 heirs: Vec::new(),
-                #[cfg(windows)]
                 wallpaper_path: PathBuf::from(format!("old-{key}")),
                 #[cfg(windows)]
                 title: format!("Old {key}"),
@@ -2338,6 +2381,105 @@ mod tests {
 
         assert_eq!(status.playing_paths, ["one"]);
         sup.stop();
+    }
+
+    /// A worker that writes down what the manager tells it; read it with [`told`].
+    #[cfg(target_os = "linux")]
+    fn listening_child() -> Child {
+        Command::new("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("spawn cat")
+    }
+
+    #[cfg(target_os = "linux")]
+    fn told(child: &mut Child) -> Vec<(u8, bool)> {
+        drop(child.stdin.take());
+        BufReader::new(child.stdout.take().expect("stdout"))
+            .lines()
+            .map(
+                |line| match WorkerChange::parse_line(line.expect("line").as_bytes()) {
+                    Some(WorkerChange::Sound(sound)) => (sound.volume, sound.muted),
+                    None => panic!("not a change"),
+                },
+            )
+            .collect()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_running_worker_is_told_its_volume_and_mute() {
+        let mut sup = supervisor_mid_handoff(&["D1", "D2"]);
+        let mut settings = AppSettings::default();
+        for (key, quiet) in [("D1", false), ("D2", true)] {
+            let slot = sup.workers.get_mut(key).expect("slot");
+            slot.child = Some(listening_child());
+            slot.wallpaper_path = "/a".into();
+            slot.quiet = quiet;
+        }
+        sup.retiring[0].child = listening_child();
+        settings.set_audio_override_for_path(Path::new("/a"), false, Some(30));
+        settings.master_volume = 70;
+        sup.update_sound(&settings).expect("volume");
+        settings.muted = true;
+        sup.update_sound(&settings).expect("mute");
+
+        let mut heard = |key: &str| {
+            told(
+                sup.workers
+                    .get_mut(key)
+                    .and_then(|s| s.child.as_mut())
+                    .expect("child"),
+            )
+        };
+        assert_eq!(heard("D1"), [(30, false), (30, true)]);
+        // Another display plays its sound.
+        assert_eq!(heard("D2"), []);
+        // Still heard until its replacement has painted.
+        assert_eq!(told(&mut sup.retiring[0].child), [(70, false), (70, true)]);
+        sup.stop();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_a_worker_without_its_sound_or_that_exited_is_started_again() {
+        // Without a display no monitor is listed, so every saved key is applied as it is.
+        if !connected_monitors().is_empty() {
+            return;
+        }
+        let mut sup = WallpaperSupervisor::new();
+        sup.worker_exe = PathBuf::from("/usr/bin/true");
+        let mut settings = AppSettings {
+            muted: true,
+            ..AppSettings::default()
+        };
+        sup.apply_with_monitors("default", "/a".into(), None, &settings, &three())
+            .expect("apply");
+        let worker = |sup: &WallpaperSupervisor| {
+            let child = sup.workers["default"].child.as_ref().expect("child");
+            (child.id(), child.stdin.is_some())
+        };
+        let muted = worker(&sup);
+        assert!(!muted.1);
+        settings.master_volume = 20;
+        sup.update_sound(&settings).expect("still muted");
+        assert_eq!(worker(&sup), muted);
+
+        settings.muted = false;
+        sup.update_sound(&settings).expect("unmute");
+        let heard = worker(&sup);
+        assert_ne!(heard.0, muted.0);
+        assert!(heard.1);
+
+        // One that exited comes back, but not while the wallpapers are paused.
+        sup.workers.get_mut("default").expect("slot").child = None;
+        sup.paused = true;
+        sup.update_sound(&settings).expect("paused");
+        assert!(sup.workers["default"].child.is_none());
+        sup.paused = false;
+        sup.update_sound(&settings).expect("exited");
+        assert_ne!(worker(&sup).0, heard.0);
     }
 
     fn retiring_keys(sup: &WallpaperSupervisor) -> Vec<&str> {

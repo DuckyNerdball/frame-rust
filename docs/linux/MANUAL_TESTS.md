@@ -166,6 +166,8 @@ Use synthetic or locally owned interactive wallpapers for these manual checks.
 | Wallpaper properties, alignment, speed, volume | Change the running wallpaper |
 | **Color & Tone** on a scene, video and web wallpaper | Change the running wallpaper; **Reset** restores it |
 | Hide a wallpaper that plays on one display, then **Restore All** in Settings | Only that display stops; the item comes back |
+| **Hide the wallpapers that come with Wallpaper Engine** on and off, while one of them plays | They leave the library at once and come back; the one that plays goes on |
+| **Filter Results**, **With Sound** | Wallpapers with sound of their own or added music; no video with an empty sound track |
 
 ## Displays (use real monitors when you can)
 
@@ -191,6 +193,7 @@ Use synthetic or locally owned interactive wallpapers for these manual checks.
 | Video, web and stream on several displays, sound on; maximize a window on the audible one | One audible display; the sound moves to a display that still plays |
 | NVIDIA-only system, or high performance mode | `hwdec` is `nvdec` or `nvdec-copy` |
 | Sound; same wallpaper on two displays; mute when another app plays | One sound source; no self-mute |
+| Mute in the tray and by shortcut; volume and switch of the wallpaper; master volume, **Mute all wallpaper audio** | The sound follows at once; the wallpaper does not start over |
 | Rotation with and without a playlist | Changes at the chosen interval |
 | A playlist and interval of its own on each display, **Next** on one, **Off (Manual)** | Each display follows its own; **Off** never changes |
 | Ctrl+Alt+P, M, N (GNOME 48+) | Confirmation from GNOME, then they work |

@@ -231,6 +231,7 @@ pub fn cmd_run_web(args: &[String]) -> Result<(), String> {
         &stop,
         audio_owner,
         crate::own_music::OwnMusic::start(flag_args, muted),
+        crate::live_sound::LiveSound::start(flag_args),
         transition,
     )?;
 
@@ -563,7 +564,7 @@ fn run_web_event_loop(
     target_fps: u32,
     devtools: bool,
     interactive: bool,
-    muted: bool,
+    mut muted: bool,
     render_scale_percent: u8,
     high_perf_gpu: bool,
     mut sound_rules: crate::sound_rules::SoundRules,
@@ -571,6 +572,7 @@ fn run_web_event_loop(
     stop: &Arc<AtomicBool>,
     mut audio_owner: AudioOwner,
     mut own_music: Option<crate::own_music::OwnMusic>,
+    live_sound: crate::live_sound::LiveSound,
     mut transition: crate::transition::Transition,
 ) -> Result<(), String> {
     let start = Instant::now();
@@ -684,6 +686,13 @@ fn run_web_event_loop(
                 }
             }
 
+            // Pages have no volume, only the added music does.
+            if let Some(sound) = live_sound.take() {
+                muted = sound.muted;
+                if let Some(music) = own_music.as_mut() {
+                    music.set_volume(sound.factor());
+                }
+            }
             let eff_muted = muted || ev.app_rule_mute || sound_rules.silenced(ev.window_mute);
             let audible = audio_owner.update(
                 host.windows(),

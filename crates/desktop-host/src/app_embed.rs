@@ -8,7 +8,7 @@
 use std::ffi::c_void;
 use std::mem::size_of;
 use std::os::windows::io::AsRawHandle;
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT, WPARAM};
@@ -146,6 +146,8 @@ impl EmbeddedAppWallpaper {
 
         let job = JobObjectGuard::create_kill_on_close()?;
         let mut cmd = Command::new(&cfg.executable);
+        // The manager writes its changes to the stdin of this worker.
+        cmd.stdin(Stdio::null());
         if let Some(ref wd) = cfg.working_dir
             && wd.is_dir()
         {

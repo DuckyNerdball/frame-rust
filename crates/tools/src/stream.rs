@@ -175,7 +175,7 @@ pub(crate) fn cmd_run_stream(args: &[String]) -> Result<(), String> {
         .unwrap_or(1.0);
     let muted_flag = !has_flag(flag_args, "--unmute");
     let effective_include_audio = manifest.include_audio;
-    let base_muted = muted_flag || !effective_include_audio;
+    let mut base_muted = muted_flag || !effective_include_audio;
 
     let mpv_dll = parse_str_flag(flag_args, "--mpv-dll").map(Path::new);
     let d3d11_adapter = parse_str_flag(flag_args, "--adapter").map(str::to_string);
@@ -290,7 +290,7 @@ pub(crate) fn cmd_run_stream(args: &[String]) -> Result<(), String> {
         frame_render::adapter::video_adapter_name(high_perf)
     });
     // Every player starts muted; the loop unmutes the one that carries the sound.
-    let player_cfg = VideoPlayerConfig {
+    let mut player_cfg = VideoPlayerConfig {
         backend,
         scale_mode,
         scaling_quality,
@@ -401,6 +401,7 @@ pub(crate) fn cmd_run_stream(args: &[String]) -> Result<(), String> {
     let mut revealed = ready_event.is_none();
     let mut sound_rules =
         crate::sound_rules::SoundRules::start(&saved_settings, !base_muted && !synthetic);
+    let live_sound = crate::live_sound::LiveSound::start(flag_args);
     let start = Instant::now();
     let pause_poll_interval = Duration::from_millis(500);
     let mut last_pause_check = Instant::now();
@@ -510,6 +511,10 @@ pub(crate) fn cmd_run_stream(args: &[String]) -> Result<(), String> {
             }
         }
 
+        if let Some(sound) = live_sound.take() {
+            base_muted = sound.muted || !effective_include_audio;
+            crate::set_volume(&mut players, &mut player_cfg, sound);
+        }
         let eff_muted =
             base_muted || events.app_rule_mute || sound_rules.silenced(events.window_mute);
         let all_paused = events.all_monitors_paused();

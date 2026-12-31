@@ -6,6 +6,9 @@
 //! only pulls from that mixer. A restarted `pipewire` does not make `pipewire-alsa` report an
 //! error, it just stops asking for samples, so besides `cpal`'s error callback the thread checks
 //! that samples are still being pulled.
+//!
+//! An open stream keeps the sound card awake even when it only carries silence, so the thread
+//! closes it while the players are paused.
 
 use std::io;
 use std::num::NonZero;
@@ -34,6 +37,8 @@ const MIN_BACKOFF: Duration = Duration::from_millis(500);
 const MAX_BACKOFF: Duration = Duration::from_secs(3);
 /// A stream that lived this long resets the backoff.
 const HEALTHY: Duration = Duration::from_secs(5);
+/// Sound that stays paused for this long gives up the stream, so that the sound card can sleep.
+const IDLE: Duration = Duration::from_secs(5);
 /// How long dropping the sink waits for a thread that is busy inside ALSA.
 const STOP_WAIT: Duration = Duration::from_millis(500);
 
@@ -46,15 +51,17 @@ impl DeviceSinkBuilder {
         let (mixer, source) = rodio::mixer::mixer(CHANNELS, SAMPLE_RATE);
         let source = Arc::new(Mutex::new(source));
         let signal = Arc::new(Signal::default());
+        let paused = Arc::new(AtomicBool::new(false));
         let thread = {
-            let signal = Arc::clone(&signal);
+            let (signal, paused) = (Arc::clone(&signal), Arc::clone(&paused));
             thread::Builder::new()
                 .name("frame-sound-output".into())
-                .spawn(move || supervise(&signal, &source))?
+                .spawn(move || supervise(&signal, &paused, &source))?
         };
         Ok(MixerDeviceSink {
             mixer,
             signal,
+            paused,
             thread: Some(thread),
         })
     }
@@ -64,6 +71,7 @@ impl DeviceSinkBuilder {
 pub(crate) struct MixerDeviceSink {
     mixer: Mixer,
     signal: Arc<Signal>,
+    paused: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -71,6 +79,12 @@ impl MixerDeviceSink {
     /// The mixer that players connect to.
     pub(crate) const fn mixer(&self) -> &Mixer {
         &self.mixer
+    }
+
+    /// Says that all players are paused, or no longer.
+    pub(crate) fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::Release);
+        self.signal.notify();
     }
 
     /// Nothing to do: the device streams never log on drop.
@@ -190,10 +204,16 @@ fn open(failed: &Arc<AtomicBool>) -> Result<rodio::MixerDeviceSink, rodio::Devic
     Ok(sink)
 }
 
-fn supervise(signal: &Signal, source: &Arc<Mutex<MixerSource>>) {
+fn supervise(signal: &Signal, paused: &AtomicBool, source: &Arc<Mutex<MixerSource>>) {
     let mut backoff = MIN_BACKOFF;
     let mut lost = false;
     while !signal.stopped() {
+        if paused.load(Ordering::Acquire) {
+            // Paused players keep their place, but those a script has stopped have to go.
+            fill(source, &mut [0.0; CHUNK]);
+            signal.wait(TICK);
+            continue;
+        }
         let failed = Arc::new(AtomicBool::new(false));
         let attempt = if safe_to_open() {
             open(&failed).map_err(|e| e.to_string())
@@ -206,9 +226,14 @@ fn supervise(signal: &Signal, source: &Arc<Mutex<MixerSource>>) {
                 sink.mixer()
                     .add(Feed::new(Arc::clone(source), Arc::clone(&pulled)));
                 let opened = Instant::now();
-                let (mut seen, mut alive) = (0, opened);
+                let (mut seen, mut alive, mut wanted) = (0, opened, opened);
                 while !signal.stopped() && !failed.load(Ordering::Acquire) {
                     signal.wait(TICK);
+                    if !paused.load(Ordering::Acquire) {
+                        wanted = Instant::now();
+                    } else if wanted.elapsed() > IDLE {
+                        break;
+                    }
                     let now = pulled.load(Ordering::Relaxed);
                     if now != seen {
                         if lost {
@@ -225,6 +250,9 @@ fn supervise(signal: &Signal, source: &Arc<Mutex<MixerSource>>) {
                 }
                 if opened.elapsed() > HEALTHY {
                     backoff = MIN_BACKOFF;
+                }
+                if wanted.elapsed() > IDLE {
+                    continue;
                 }
                 if !lost {
                     tracing::warn!("scene sound output lost; reopening");

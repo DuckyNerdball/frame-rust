@@ -485,6 +485,8 @@ Needs two displays of the same aspect ratio.
 
 - [ ] Settings, Library: with a proxy `http://host:port`, a YouTube video is added and plays; an address without `http://` is refused with a message.
 - [ ] Change sort, thumbnail size, folder and filters, close to the tray and open again: all are as left.
+- [ ] Filter Results, "With Sound": wallpapers with sound of their own or added music stay; a video whose sound track has nothing on it goes. Still on after a restart.
+- [ ] Settings, Library, "Hide the wallpapers that come with Wallpaper Engine": they leave the library at once, one that plays goes on, and "Next Wallpaper" no longer chooses them. Off: they are back.
 - [ ] Ctrl+click and Shift+click pick several wallpapers; the right-click menu adds them to a folder and a playlist, and Escape unpicks.
 - [ ] Playlists: "Change when frame-rust starts" on, quit and start: another wallpaper shows, and nothing changes after "Stop".
 - [ ] Playlists, OLED care: turn it on with rotation off and set `maxMinutes` of `oledCare` in `settings.json` to 5: each display that is on changes after five minutes, also when the app was restarted in between; one that is off, or whose playlist is Off, keeps its wallpaper.
@@ -521,3 +523,11 @@ Needs two displays of the same aspect ratio.
 - [ ] White letters on it can be read on a very bright wallpaper, and dark ones (palette Milk) on a dark one.
 - [ ] In the Widgets tab the library and the desktop's picture show the glass too, also after another wallpaper is applied.
 - [ ] Two monitors with different wallpapers: glass shows the one it is on.
+
+## Volume and mute without a restart
+
+- [ ] A scene with music runs. Mute and unmute in the tray and with Ctrl+Alt+M, move the wallpaper's Volume, switch its Wallpaper Audio off and on, change the master volume in Settings and save: the sound follows at once, the scene does not start over, and `frame-tools.exe` keeps its process ID in Task Manager.
+- [ ] The same with a video, a YouTube video and a picture with added music. A web page only mutes.
+- [ ] Mute, apply another wallpaper, unmute: it starts again once, because it has not loaded its sound. After that it follows too.
+- [ ] Two displays, each with a wallpaper that has sound: only one is heard, also after mute and unmute.
+- [ ] Quit the app while a wallpaper plays: no `frame-tools.exe` is left.

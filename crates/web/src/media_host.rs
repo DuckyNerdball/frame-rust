@@ -303,6 +303,9 @@ fn build_media_player_html(is_image: bool, is_gif: bool, cfg: &MediaWallpaperCon
       window.__frameSetMuted = function (muted) {{
         v.muted = Boolean(muted);
       }};
+      window.__frameSetVolume = function (volume) {{
+        v.volume = volume;
+      }};
     }})();
   </script>
 </body>
@@ -556,6 +559,17 @@ impl MediaWallpaperView {
             let js = format!(
                 "window.__frameSetMuted && window.__frameSetMuted({});",
                 if muted { "true" } else { "false" }
+            );
+            let _ = self.webview.evaluate_script(&js);
+        }
+    }
+
+    /// Plays a `<video>` on at another volume (`0.0..=1.0`).
+    pub fn set_volume(&self, volume: f64) {
+        if !self.is_image {
+            let js = format!(
+                "window.__frameSetVolume && window.__frameSetVolume({:.4});",
+                volume.clamp(0.0, 1.0)
             );
             let _ = self.webview.evaluate_script(&js);
         }

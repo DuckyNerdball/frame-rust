@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use frame_desktop_host::{DesktopHost, WallpaperWindow};
 use frame_video::{MpvLibrary, StillPicture, VideoPlayerConfig, VideoScaleMode};
 
+use crate::live_sound::LiveSound;
 use crate::own_music::OwnMusic;
 use crate::parse_str_flag;
 use crate::sound_rules::SoundRules;
@@ -27,6 +28,7 @@ pub(crate) struct Session<'a> {
     pub(crate) music: Option<OwnMusic>,
     pub(crate) muted: bool,
     pub(crate) sound_rules: SoundRules,
+    pub(crate) live_sound: LiveSound,
 }
 
 /// Whether `media` may be a picture that [`Pictures::draw`] shows as a player with `config`
@@ -201,6 +203,10 @@ impl<'a> Pictures<'a> {
                 eprintln!("Picture warning: {error}");
             }
             if let Some(music) = session.music.as_mut() {
+                if let Some(sound) = session.live_sound.take() {
+                    session.muted = sound.muted;
+                    music.set_volume(sound.factor());
+                }
                 music.update(
                     events.all_monitors_paused(),
                     session.muted
