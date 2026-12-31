@@ -22,7 +22,8 @@ use windows::Win32::UI::Controls::{
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-    NIN_BALLOONUSERCLICK, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIN_BALLOONUSERCLICK, NOTIFYICONDATAW, NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect,
+    Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
@@ -92,6 +93,9 @@ struct TraySharedState {
     needs_readd: bool,
     display_changed: bool,
     queue: VecDeque<TrayCommand>,
+    /// The right button asks the app for its panel instead of opening the menu.
+    has_panel: bool,
+    panel_asked: bool,
     active_menu: Option<ActiveMenuRenderState>,
 }
 
@@ -285,6 +289,8 @@ impl SystemTrayIcon {
             needs_readd: false,
             display_changed: false,
             queue: VecDeque::new(),
+            has_panel: false,
+            panel_asked: false,
             active_menu: None,
         }));
 
@@ -348,6 +354,48 @@ impl SystemTrayIcon {
     /// Replaces the native menu labels (e.g. after switching UI language).
     pub fn set_labels(&mut self, labels: TrayLabels) {
         self.state.borrow_mut().labels = labels;
+    }
+
+    /// Has the right button ask for a panel of the app ([`Self::take_panel_request`]) instead of
+    /// opening the menu.
+    pub fn set_has_panel(&self, has_panel: bool) {
+        self.state.borrow_mut().has_panel = has_panel;
+    }
+
+    /// Whether the user asked for the panel since the last call.
+    #[must_use]
+    pub fn take_panel_request(&self) -> bool {
+        std::mem::take(&mut self.state.borrow_mut().panel_asked)
+    }
+
+    /// Where the icon is on the screen as left, top, right and bottom; the place of the cursor
+    /// when Windows does not say.
+    #[must_use]
+    pub fn icon_area(&self) -> [i32; 4] {
+        let id = NOTIFYICONIDENTIFIER {
+            cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
+            hWnd: self.hwnd.raw(),
+            uID: TRAY_ICON_UID,
+            ..Default::default()
+        };
+        // SAFETY: `id` is properly sized and names our icon; `GetCursorPos` fills a `POINT`.
+        unsafe {
+            if let Ok(rc) = Shell_NotifyIconGetRect(&id)
+                && rc.right > rc.left
+            {
+                return [rc.left, rc.top, rc.right, rc.bottom];
+            }
+            let mut pt = POINT::default();
+            let _ = GetCursorPos(&mut pt);
+            [pt.x, pt.y, pt.x, pt.y]
+        }
+    }
+
+    /// Opens the plain menu, for when the panel could not be shown.
+    pub fn open_menu(&self) {
+        if let Some(cmd) = show_dark_tray_menu(self.hwnd.raw(), &self.state) {
+            self.state.borrow_mut().queue.push_back(cmd);
+        }
     }
 
     /// Whether the menu offers "Next Playlist".
@@ -702,6 +750,10 @@ unsafe extern "system" fn tray_wnd_proc(
             }
             // Workers have no window: both buttons open their menu.
             if event == WM_RBUTTONUP || event == WM_LBUTTONUP {
+                if state_cell.borrow().has_panel {
+                    state_cell.borrow_mut().panel_asked = true;
+                    return LRESULT(0);
+                }
                 let cmd = show_dark_tray_menu(hwnd, state_cell);
                 if let Some(cmd) = cmd {
                     state_cell.borrow_mut().queue.push_back(cmd);

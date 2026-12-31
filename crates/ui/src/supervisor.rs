@@ -1766,6 +1766,33 @@ impl WallpaperSupervisor {
         tree_memory_mb(&pids)
     }
 
+    /// Processor time that the running workers have used so far.
+    #[cfg(windows)]
+    #[must_use]
+    pub fn worker_cpu_time(&self) -> std::time::Duration {
+        let mut ticks = 0u64;
+        for child in self.workers.values().filter_map(|slot| slot.child.as_ref()) {
+            let mut times = [windows::Win32::Foundation::FILETIME::default(); 4];
+            let [created, ended, kernel, user] = &mut times;
+            // SAFETY: a live child process handle and four structures to fill.
+            let read = unsafe {
+                windows::Win32::System::Threading::GetProcessTimes(
+                    HANDLE(child.as_raw_handle()),
+                    created,
+                    ended,
+                    kernel,
+                    user,
+                )
+            };
+            if read.is_ok() {
+                for t in [kernel, user] {
+                    ticks += u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
+                }
+            }
+        }
+        std::time::Duration::from_nanos(ticks * 100)
+    }
+
     /// Queries total live Working Set memory across all running workers in MiB.
     #[cfg(windows)]
     #[must_use]

@@ -204,6 +204,13 @@ impl Typesetter {
     }
 
     /// The font of `family` nearest to the weight and slant.
+    /// Whether a family of that name is there.
+    #[must_use]
+    pub fn has_family(&self, family: &str) -> bool {
+        self.find(family, DWRITE_FONT_WEIGHT_REGULAR, DWRITE_FONT_STYLE_NORMAL)
+            .is_some_and(|face| face.name.eq_ignore_ascii_case(family))
+    }
+
     fn find(
         &self,
         family: &str,

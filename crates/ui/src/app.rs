@@ -79,6 +79,9 @@ use crate::youtube::{
 mod displays;
 #[path = "app_browse.rs"]
 mod picker;
+#[cfg(windows)]
+#[path = "app_tray.rs"]
+mod tray_menu;
 #[path = "app_trial.rs"]
 mod trying;
 #[path = "app_upkeep.rs"]
@@ -577,6 +580,9 @@ pub struct UiApp {
     previews: PreviewRegistry,
     supervisor: WallpaperSupervisor,
     tray: Option<SystemTrayIcon>,
+    /// The panel of the tray icon and the recent wallpapers it lists.
+    #[cfg(windows)]
+    tray_menu: tray_menu::TrayMenu,
     #[cfg(windows)]
     icons: crate::icons::IconAutoHider,
     hotkeys: Option<GlobalHotkeys>,
@@ -783,6 +789,10 @@ impl UiApp {
             tray_labels_for_language(&settings.language),
         )
         .ok();
+        #[cfg(windows)]
+        if let Some(tray) = &tray {
+            tray.set_has_panel(true);
+        }
         let ipc_inbox = Arc::new(Mutex::new(Vec::new()));
         let (workshop_tx, workshop_rx) = mpsc::channel();
         let (sound_tx, sound_rx) = mpsc::channel();
@@ -812,6 +822,8 @@ impl UiApp {
             None
         };
 
+        #[cfg(windows)]
+        let tray_menu = tray_menu::TrayMenu::new(&config_path);
         let mut app = Self {
             config,
             config_path,
@@ -825,6 +837,8 @@ impl UiApp {
             previews,
             supervisor,
             tray,
+            #[cfg(windows)]
+            tray_menu,
             #[cfg(windows)]
             icons,
             hotkeys,
@@ -1054,6 +1068,8 @@ impl UiApp {
             for cmd in tray_cmds {
                 self.handle_tray(cmd);
             }
+            #[cfg(windows)]
+            self.tend_tray_panel();
             let hotkey_acts = self
                 .hotkeys
                 .as_mut()
@@ -1549,6 +1565,13 @@ impl UiApp {
                     timeout_ms
                 }
             };
+            // The numbers in the panel are fresh every second.
+            #[cfg(windows)]
+            let timeout_ms = if self.tray_menu.is_open() {
+                timeout_ms.min(250)
+            } else {
+                timeout_ms
+            };
             let wake_handle = self
                 .single_instance
                 .as_ref()
@@ -1987,6 +2010,8 @@ impl UiApp {
         if let Some(ref mut tray) = self.tray {
             tray.update_status(paused, muted, &tip);
         }
+        #[cfg(windows)]
+        self.note_recent();
     }
 
     /// Saves the settings; the next [`Self::push_state_to_ui`] says so if that failed.
@@ -3064,6 +3089,31 @@ impl UiApp {
                     },
                     None => toast,
                 }));
+            }
+            UiRequest::ImportPastedImage { data, title } => {
+                let root = crate::sources::external_downloads_dir();
+                let toast = match crate::paste::save_pasted_picture(&root, &data, &title) {
+                    Ok(_) => {
+                        self.rescan_library();
+                        UiToast {
+                            kind: "ok".into(),
+                            message: self.tr_ui_fmt(
+                                "toast.imported",
+                                "Imported {name}",
+                                &[("name", title.as_str())],
+                            ),
+                        }
+                    }
+                    Err(err) => UiToast {
+                        kind: "error".into(),
+                        message: self.tr_ui_fmt(
+                            "toast.pasteFailed",
+                            "Could not paste the image: {error}",
+                            &[("error", err.as_str())],
+                        ),
+                    },
+                };
+                self.push_state_to_ui(Some(toast));
             }
             UiRequest::SaveSettings {
                 quality_preset,

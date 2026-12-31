@@ -1124,6 +1124,7 @@ dependencies = [
 name = "frame-ui"
 version = "3.8.0"
 dependencies = [
+ "base64",
  "frame-desktop-host",
  "frame-scene",
  "frame-widgets",
@@ -1139,6 +1140,7 @@ dependencies = [
  "ureq",
  "webkit2gtk",
  "windows 0.101.0",
+ "windows-numerics 0.101.0",
  "winresource",
  "wry",
  "zbus",
