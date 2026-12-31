@@ -30,9 +30,9 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 #[cfg(windows)]
 use windows::core::PCWSTR;
 
-const STEAM_HOST: &str = "steamcommunity.com";
+pub(crate) const STEAM_HOST: &str = "steamcommunity.com";
 const STEAM_API_HOST: &str = "api.steampowered.com";
-const WE_APP_ID: u32 = 431_960;
+pub(crate) const WE_APP_ID: u32 = 431_960;
 
 /// Extracts a numeric Steam Workshop ID when `search` is either a raw Workshop ID
 /// (e.g. `"3493548690"`) or a Steam Workshop URL (`sharedfiles/filedetails/?id=3493548690`,
@@ -785,7 +785,7 @@ impl WorkshopFolderWatcher {
 }
 
 #[cfg(target_os = "linux")]
-fn winhttp_https_get(host: &str, path: &str) -> Result<String, String> {
+pub(crate) fn winhttp_https_get(host: &str, path: &str) -> Result<String, String> {
     use crate::linux::http::{self, HttpError};
 
     let options = http::Options {
@@ -841,7 +841,7 @@ fn checked_redirect(url: &str) -> Result<(String, String), String> {
 }
 
 #[cfg(windows)]
-fn winhttp_https_get(host: &str, path: &str) -> Result<String, String> {
+pub(crate) fn winhttp_https_get(host: &str, path: &str) -> Result<String, String> {
     let ua = encode_wide(concat!(
         "frame-rust/",
         env!("CARGO_PKG_VERSION"),

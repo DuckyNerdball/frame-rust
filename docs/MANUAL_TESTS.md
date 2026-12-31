@@ -488,6 +488,7 @@ Needs two displays of the same aspect ratio.
 - [ ] Change sort, thumbnail size, folder and filters, close to the tray and open again: all are as left.
 - [ ] Filter Results, "With Sound": wallpapers with sound of their own or added music stay; a video whose sound track has nothing on it goes. Still on after a restart.
 - [ ] Settings, Library, "Hide the wallpapers that come with Wallpaper Engine": they leave the library at once, one that plays goes on, and "Next Wallpaper" no longer chooses them. Off: they are back.
+- [ ] Settings, Library, "Favorites from Steam": with the link to a public profile, Import adds its favorites that are in the library and says how many are not; pressed again it adds none. A private profile, a wrong link and no network each give their own message, and no favorite is ever removed.
 - [ ] Ctrl+click and Shift+click pick several wallpapers; the right-click menu adds them to a folder and a playlist, and Escape unpicks.
 - [ ] Playlists: "Change when frame-rust starts" on, quit and start: another wallpaper shows, and nothing changes after "Stop".
 - [ ] Playlists, OLED care: turn it on with rotation off and set `maxMinutes` of `oledCare` in `settings.json` to 5: each display that is on changes after five minutes, also when the app was restarted in between; one that is off, or whose playlist is Off, keeps its wallpaper.
