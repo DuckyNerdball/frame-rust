@@ -189,6 +189,9 @@ pub enum UiRequest {
         path: String,
         /// Framing mode (`"cover"`, `"contain"`, `"stretch"`, `"center"`).
         alignment: String,
+        /// Other wallpapers that were picked together with it and take the same alignment.
+        #[serde(default)]
+        also_align: Vec<String>,
         /// Playback / animation speed multiplier (`0.25..=2.0`).
         playback_speed: f32,
         /// Color saturation multiplier (`0.0..=2.0`, default `1.0`).

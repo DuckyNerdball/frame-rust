@@ -578,6 +578,7 @@
   "toast.hiddenFromLibrary": "أُخفيت من المكتبة (يمكن استعادتها من الإعدادات)",
   "toast.restoredHidden": "استُعيدت الخلفيات المخفية: {count}",
   "toast.displaySaved": "حُفظت المحاذاة والسرعة",
+  "toast.alignedCount": "تم ضبط المحاذاة لـ {count} خلفيات",
   "toast.downloadedApplied": "نُزّلت وطُبّقت {title}",
   "toast.downloadedInstalled": "نُزّلت {title} إلى المثبّتة",
   "toast.downloadedLaunchFailed": "نُزّلت {title} وفشل تشغيلها: {error}",

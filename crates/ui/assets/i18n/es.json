@@ -647,6 +647,7 @@
   "toast.displayPlaylistOff": "La rotación de listas está desactivada en esta pantalla",
   "toast.displayPlaylistUpdated": "Lista de reproducción de la pantalla actualizada",
   "toast.displaySaved": "Alineación y velocidad de pantalla guardadas",
+  "toast.alignedCount": "Alineación aplicada a {count} fondos",
   "toast.downloadedApplied": "Se descargó y aplicó {title}",
   "toast.downloadedInstalled": "Se descargó {title} en Instalados",
   "toast.downloadedLaunchFailed": "Se descargó {title}, pero no se pudo iniciar: {error}",

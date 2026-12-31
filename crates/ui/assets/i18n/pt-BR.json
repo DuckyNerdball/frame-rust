@@ -613,6 +613,7 @@
   "toast.displayPlaylistOff": "A rotação da lista está desativada nesta tela",
   "toast.displayPlaylistUpdated": "Playlist de tela atualizada",
   "toast.displaySaved": "Alinhamento e velocidade da tela salva",
+  "toast.alignedCount": "Alinhamento definido para {count} papéis de parede",
   "toast.downloadedApplied": "Baixado e aplicado {title}",
   "toast.downloadedInstalled": "{title} baixado em Instalados",
   "toast.downloadedLaunchFailed": "{title} foi baixado, mas não foi iniciado: {error}",

@@ -752,6 +752,7 @@
   "toast.displayPlaylistOff": "تعویض فهرست پخش برای این نمایشگر خاموش است",
   "toast.displayPlaylistUpdated": "فهرست پخش نمایشگر به‌روزرسانی شد",
   "toast.displaySaved": "چیدمان و سرعت نمایش ذخیره شد",
+  "toast.alignedCount": "تراز {count} تصویر زمینه تنظیم شد",
   "toast.displaySettingsFailed": "تنظیمات نمایشگر باز نشد: {error}",
   "toast.downloadedApplied": "{title} دانلود و اعمال شد",
   "toast.downloadedInstalled": "{title} در «نصب‌شده‌ها» دانلود شد",

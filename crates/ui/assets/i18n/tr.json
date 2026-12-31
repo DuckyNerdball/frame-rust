@@ -610,6 +610,7 @@
   "toast.restoredHidden": "{count} gizli duvar kağıdı geri getirildi",
   "toast.sourceUnavailable": "{source} şu anda kullanılamıyor",
   "toast.displaySaved": "Ekran hizalaması ve oynatma hızı kaydedildi",
+  "toast.alignedCount": "{count} duvar kağıdının hizalaması ayarlandı",
   "toast.downloadedApplied": "{title} indirildi ve uygulandı",
   "toast.downloadedInstalled": "{title}, “Yüklü” bölümüne indirildi",
   "toast.downloadedLaunchFailed": "{title} indirildi ancak başlatılamadı: {error}",

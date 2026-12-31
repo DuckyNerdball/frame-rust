@@ -610,6 +610,7 @@
   "toast.restoredHidden": "已恢复 {count} 张隐藏的壁纸",
   "toast.sourceUnavailable": "{source} 当前不可用",
   "toast.displaySaved": "已保存显示对齐方式和播放速度",
+  "toast.alignedCount": "已为 {count} 张壁纸设置对齐方式",
   "toast.downloadedApplied": "已下载并应用 {title}",
   "toast.downloadedInstalled": "已下载 {title} 到“已安装”",
   "toast.downloadedLaunchFailed": "已下载 {title}，但启动失败：{error}",

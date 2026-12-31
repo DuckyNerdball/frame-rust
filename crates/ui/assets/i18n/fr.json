@@ -752,6 +752,7 @@
   "toast.displayPlaylistOff": "La rotation de la playlist est désactivée pour cet écran",
   "toast.displayPlaylistUpdated": "Playlist de l’écran mise à jour",
   "toast.displaySaved": "Alignement et vitesse enregistrés",
+  "toast.alignedCount": "Alignement appliqué à {count} fonds d’écran",
   "toast.displaySettingsFailed": "Impossible d’ouvrir les paramètres d’affichage : {error}",
   "toast.downloadedApplied": "Téléchargé et appliqué : {title}",
   "toast.downloadedInstalled": "Téléchargé dans Installés : {title}",

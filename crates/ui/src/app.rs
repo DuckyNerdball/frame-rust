@@ -2429,6 +2429,7 @@ impl UiApp {
             UiRequest::SaveWallpaperDisplay {
                 path,
                 alignment,
+                also_align,
                 playback_speed,
                 saturation,
                 hue,
@@ -2481,16 +2482,26 @@ impl UiApp {
                     // A negative number stands for looping.
                     disp.stop_after = u32::try_from(v).ok();
                 }
+                let alignment = disp.alignment.clone();
                 self.settings
                     .set_full_display_override_for_path(&wp_path, disp);
+                for other in also_align.iter().map(std::path::Path::new) {
+                    let mut disp = self.settings.display_override_for_path(other);
+                    disp.alignment.clone_from(&alignment);
+                    self.settings
+                        .set_full_display_override_for_path(other, disp);
+                }
                 self.sync_global_hotkeys();
                 let save_res = self.settings.save(&self.config_path);
                 self.sync_library_overrides();
 
                 let mut reload_err = None;
-                let was_active = self
-                    .supervisor
-                    .has_active_path(&normalize_wallpaper_key(&wp_path));
+                let was_active = std::iter::once(wp_path.as_path())
+                    .chain(also_align.iter().map(std::path::Path::new))
+                    .any(|path| {
+                        self.supervisor
+                            .has_active_path(&normalize_wallpaper_key(path))
+                    });
                 if apply_now.unwrap_or(true) && was_active {
                     if let Err(e) = self.supervisor.reload(&self.settings) {
                         reload_err = Some(e);
@@ -2512,8 +2523,16 @@ impl UiApp {
                     }),
                     (Ok(()), None) => Some(UiToast {
                         kind: "ok".into(),
-                        message: self
-                            .tr_ui("toast.displaySaved", "Display alignment & speed saved"),
+                        message: if also_align.is_empty() {
+                            self.tr_ui("toast.displaySaved", "Display alignment & speed saved")
+                        } else {
+                            let count = (also_align.len() + 1).to_string();
+                            self.tr_ui_fmt(
+                                "toast.alignedCount",
+                                "Alignment set for {count} wallpapers",
+                                &[("count", count.as_str())],
+                            )
+                        },
                     }),
                 };
                 self.push_state_to_ui(toast);

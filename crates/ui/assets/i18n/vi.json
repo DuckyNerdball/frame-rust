@@ -613,6 +613,7 @@
   "toast.displayPlaylistOff": "Xoay vòng danh sách phát đang tắt cho màn hình này",
   "toast.displayPlaylistUpdated": "Đã cập nhật danh sách phát của màn hình",
   "toast.displaySaved": "Đã lưu căn chỉnh & tốc độ màn hình",
+  "toast.alignedCount": "Đã đặt căn chỉnh cho {count} hình nền",
   "toast.downloadedApplied": "Đã tải xuống & áp dụng {title}",
   "toast.downloadedInstalled": "Đã tải {title} xuống mục Đã cài đặt",
   "toast.downloadedLaunchFailed": "Đã tải xuống {title}, khởi chạy thất bại: {error}",

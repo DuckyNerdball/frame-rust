@@ -785,6 +785,7 @@
   "toast.displayPlaylistOff": "Смена обоев по плейлисту для этого дисплея выключена",
   "toast.displayPlaylistUpdated": "Плейлист дисплея обновлён",
   "toast.displaySaved": "Выравнивание и скорость для дисплея сохранены",
+  "toast.alignedCount": "Выравнивание задано для обоев: {count}",
   "toast.displaySettingsFailed": "Не удалось открыть параметры дисплея: {error}",
   "toast.downloadedApplied": "Загружено и применено: {title}",
   "toast.downloadedInstalled": "Загружено в «Мои обои»: {title}",

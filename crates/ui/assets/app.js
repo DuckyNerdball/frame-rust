@@ -5927,7 +5927,7 @@
     const wpGamInp = document.getElementById("wp-gamma");
     const wpFlipXInp = document.getElementById("wp-flip-x");
     const wpFlipYInp = document.getElementById("wp-flip-y");
-    function pushWallpaperDisplay() {
+    function pushWallpaperDisplay(alsoAlign = []) {
       const wp = selectedWallpaper();
       if (!wp) return;
       const sat = wpSatInp ? Number(wpSatInp.value) : 1.0;
@@ -5939,6 +5939,7 @@
         cmd: "saveWallpaperDisplay",
         path: wp.path,
         alignment: wpAlignSel.value || "cover",
+        also_align: Array.isArray(alsoAlign) ? alsoAlign : [],
         playback_speed: Number(wpSpeedInp.value) || 1.0,
         saturation: Number.isFinite(sat) ? sat : 1.0,
         hue: Number.isFinite(hue) ? hue : 0.0,
@@ -5954,7 +5955,14 @@
         apply_now: true,
       });
     }
-    wpAlignSel.addEventListener("change", pushWallpaperDisplay);
+    // For every wallpaper that is picked: a playlist of pictures should not have to be set one by one.
+    wpAlignSel.addEventListener("change", () => {
+      const wp = selectedWallpaper();
+      if (!wp) return;
+      const aligned = ["Scene", "Video", "Web", "Live2D", "Preset"];
+      const others = chosenWallpapers(wp).filter((w) => w.key !== wp.key && aligned.includes(w.wallpaperType));
+      pushWallpaperDisplay(others.map((w) => w.path));
+    });
     if (wpFlipXInp) wpFlipXInp.addEventListener("change", pushWallpaperDisplay);
     if (wpFlipYInp) wpFlipYInp.addEventListener("change", pushWallpaperDisplay);
     wpSpeedInp.addEventListener("input", () => {

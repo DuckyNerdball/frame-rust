@@ -326,6 +326,7 @@ impl UiApp {
         self.handle_ipc(UiRequest::SaveWallpaperDisplay {
             path: path.to_string_lossy().into_owned(),
             alignment,
+            also_align: Vec::new(),
             playback_speed: speed,
             saturation: None,
             hue: None,

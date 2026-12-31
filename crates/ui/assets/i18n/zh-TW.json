@@ -607,6 +607,7 @@
   "toast.restoredHidden": "已恢復 {count} 張隱藏的桌布",
   "toast.sourceUnavailable": "{source} 目前不可用",
   "toast.displaySaved": "已儲存顯示對齊方式和播放速度",
+  "toast.alignedCount": "已為 {count} 張桌布設定對齊方式",
   "toast.downloadedApplied": "已下載並應用 {title}",
   "toast.downloadedInstalled": "已下載 {title} 到“已安裝”",
   "toast.downloadedLaunchFailed": "已下載 {title}，但啟動失敗：{error}",
