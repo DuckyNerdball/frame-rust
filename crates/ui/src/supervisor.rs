@@ -869,6 +869,12 @@ impl WallpaperSupervisor {
         self.static_syncer.schedule_restore_lockscreen();
     }
 
+    /// Restores the original Windows desktop wallpaper and lock screen image, blocking briefly
+    /// so stopping the wallpaper does not finish before the backup is applied.
+    pub fn restore_static_wallpapers_blocking(&self) {
+        self.static_syncer.restore_original_blocking();
+    }
+
     /// Launches a wallpaper across all displays (`"default"`).
     pub fn apply(
         &mut self,
