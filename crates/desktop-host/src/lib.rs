@@ -63,7 +63,7 @@ pub use input::{
 pub use monitor::{DEFAULT_DPI, MonitorInfo, MonitorTopologyDiff, PixelRect};
 #[cfg(windows)]
 pub use monitor::{
-    enable_per_monitor_dpi_awareness, enumerate_monitors, map_screen_rect_to_parent,
+    enable_per_monitor_dpi_awareness, enumerate_monitors, map_screen_rect_to_parent, monitor_ids,
 };
 #[cfg(any(windows, target_os = "linux"))]
 pub use pause::{

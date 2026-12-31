@@ -59,6 +59,28 @@ fn plan(
 }
 
 impl UiApp {
+    /// Moves what is saved per display to the names Windows gives the monitors now.
+    pub(super) fn follow_display_names(&mut self) -> frame_scene::DisplayRenames {
+        let known = self.settings.display_ids.clone();
+        let renames = self
+            .settings
+            .follow_displays(&frame_desktop_host::monitor_ids());
+        if !renames.is_empty() {
+            tracing::info!(
+                ?renames,
+                "display names changed; settings follow the monitors"
+            );
+            let renamed = |name: &str| frame_scene::renamed(&renames, name).to_string();
+            if let Err(err) = self.widgets.paths.rename_monitors(renamed) {
+                tracing::warn!("moving the widgets to the new display names: {err}");
+            }
+        }
+        if self.settings.display_ids != known {
+            self.save_settings();
+        }
+        renames
+    }
+
     pub(super) fn follow_windows_displays(&mut self, changes: &mut DisplayChanges) {
         let changed = self
             .tray
@@ -68,6 +90,11 @@ impl UiApp {
             self.supervisor.is_paused() || self.trying() || self.pending_auto_resume.is_some();
         if !changes.ready(Instant::now(), changed, hold) {
             return;
+        }
+        // Their workers draw on the monitor that had the name before; the plan starts them again.
+        for (old, new) in self.follow_display_names() {
+            self.supervisor.stop_monitor(&old);
+            self.supervisor.stop_monitor(&new);
         }
         if self.config.auto_resume && !self.settings.wallpapers_stopped && self.running {
             let connected = connected_monitors();

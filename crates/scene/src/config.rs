@@ -749,6 +749,10 @@ pub struct AppSettings {
     /// Per-monitor wallpaper assignments keyed by Windows display device name
     /// (e.g. `\\.\DISPLAY1`) or `"default"` fallback.
     pub monitors: BTreeMap<String, MonitorWallpaperAssignment>,
+    /// The monitors (device paths) that had each display name, as Windows can swap the names at
+    /// the next boot. See [`Self::follow_displays`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub display_ids: BTreeMap<String, Vec<String>>,
     /// What a monitor without an entry in `monitors` shows: the all-displays wallpaper from
     /// before one display was given its own. Covers monitors that are plugged in later.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -865,6 +869,7 @@ impl Default for AppSettings {
             extra_library_dirs: Vec::new(),
             imported_wallpapers: Vec::new(),
             monitors: BTreeMap::new(),
+            display_ids: BTreeMap::new(),
             other_monitors: None,
             wallpaper_properties: BTreeMap::new(),
             wallpaper_audio: BTreeMap::new(),

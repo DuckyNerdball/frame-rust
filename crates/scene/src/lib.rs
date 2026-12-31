@@ -2,6 +2,7 @@
 //! particle systems, puppet rigs, and Steam library resolution.
 
 pub mod config;
+pub mod displays;
 pub mod files;
 pub mod flex;
 pub mod jsonc;
@@ -28,6 +29,7 @@ pub use config::{
     SHORTCUT_PAUSE, Shortcut, ShortcutKeys, WallpaperAudioOverride, WallpaperDisplayOverride,
     day_number, normalize_wallpaper_key, parse_shortcut,
 };
+pub use displays::{DisplayRenames, renamed};
 pub use files::{
     MAX_ASSET_BYTES, MAX_MANIFEST_BYTES, MAX_PACKAGE_BYTES, read_file, read_text_file,
 };

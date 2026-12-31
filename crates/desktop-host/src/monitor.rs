@@ -1,6 +1,8 @@
 //! Multi-monitor enumeration, Per-Monitor V2 DPI helpers, and virtual-to-parent
 //! coordinate space mapping.
 
+#[cfg(windows)]
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 #[cfg(windows)]
 use std::mem::size_of;
@@ -9,7 +11,8 @@ use std::mem::size_of;
 use windows::Win32::Foundation::{LPARAM, POINT, RECT};
 #[cfg(windows)]
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW, MapWindowPoints,
+    DISPLAY_DEVICE_ACTIVE, DISPLAY_DEVICEW, EnumDisplayDevicesW, EnumDisplayMonitors,
+    GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW, MapWindowPoints,
 };
 #[cfg(windows)]
 use windows::Win32::UI::HiDpi::{
@@ -17,9 +20,11 @@ use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext,
 };
 #[cfg(windows)]
-use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
+use windows::Win32::UI::WindowsAndMessaging::{
+    EDD_GET_DEVICE_INTERFACE_NAME, MONITORINFOF_PRIMARY,
+};
 #[cfg(windows)]
-use windows::core::BOOL;
+use windows::core::{BOOL, HSTRING};
 
 #[cfg(windows)]
 use crate::error::{DesktopHostError, Result};
@@ -111,7 +116,8 @@ impl From<RECT> for PixelRect {
 /// Snapshot of one active physical display monitor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MonitorInfo {
-    /// Stable Windows display device name (e.g. `\\.\DISPLAY1`).
+    /// Windows display device name (e.g. `\\.\DISPLAY1`). Another monitor can have it after the
+    /// next boot, see [`monitor_ids`].
     pub device_name: String,
     /// Raw `HMONITOR` value stored as `isize` for fast lookup.
     pub handle: isize,
@@ -233,6 +239,44 @@ pub fn enumerate_monitors() -> Result<Vec<MonitorInfo>> {
     });
 
     Ok(monitors)
+}
+
+/// The device path of the monitor behind each display name, such as
+/// `\\?\DISPLAY#AUS258A#5&1ba1d4b0&0&UID33029#{e6f07b5f-...}`: its model and port, which stay the
+/// same when Windows hands out the names anew. Displays without a path are left out.
+#[cfg(windows)]
+#[must_use]
+pub fn monitor_ids() -> BTreeMap<String, String> {
+    let monitors = enumerate_monitors().unwrap_or_default();
+    let names = monitors.into_iter().map(|m| m.device_name);
+    names
+        .filter_map(|name| monitor_id(&name).map(|id| (name, id)))
+        .collect()
+}
+
+#[cfg(windows)]
+fn monitor_id(device_name: &str) -> Option<String> {
+    let name = HSTRING::from(device_name);
+    // A mirrored display has several monitors; the first active one stands for it.
+    for index in 0.. {
+        let mut device = DISPLAY_DEVICEW {
+            cb: size_of::<DISPLAY_DEVICEW>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: `name` is NUL-terminated and `device` has its `cb` set; both outlive the call.
+        let found = unsafe {
+            EnumDisplayDevicesW(&name, index, &mut device, EDD_GET_DEVICE_INTERFACE_NAME)
+        };
+        if !found.as_bool() {
+            break;
+        }
+        let end = device.DeviceID.iter().position(|&c| c == 0);
+        let id = String::from_utf16_lossy(&device.DeviceID[..end.unwrap_or(device.DeviceID.len())]);
+        if device.StateFlags.contains(DISPLAY_DEVICE_ACTIVE) && !id.is_empty() {
+            return Some(id);
+        }
+    }
+    None
 }
 
 /// Maps a virtual screen `PixelRect` into a Win32 parent window's client coordinate space.
@@ -372,5 +416,11 @@ mod tests {
         assert!(!monitors.is_empty());
         assert!(monitors[0].bounds.width() > 0);
         assert!(monitors[0].bounds.height() > 0);
+
+        // A virtual display may have no path, but those there are belong to a monitor.
+        for (name, id) in monitor_ids() {
+            assert!(monitors.iter().any(|m| m.device_name == name));
+            assert!(id.contains('#'), "{name}: {id}");
+        }
     }
 }
