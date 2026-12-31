@@ -44,6 +44,7 @@ use crate::protocol::is_trusted_ui_url;
 #[cfg(windows)]
 use crate::protocol::serve_ui_request;
 use crate::protocol::{PreviewRegistry, TRAY_LOGO_PNG, UI_ENTRY_URL, UI_PROTOCOL_SCHEME};
+use crate::recents::Recents;
 use crate::sources::{
     ExternalDownloadProgress, ExternalSourcePageResult, download_external_wallpaper_with_progress,
     fetch_external_source_page,
@@ -81,6 +82,8 @@ mod displays;
 mod favorites;
 #[path = "app_browse.rs"]
 mod picker;
+#[path = "app_recents.rs"]
+mod recent;
 #[cfg(windows)]
 #[path = "app_tray.rs"]
 mod tray_menu;
@@ -582,7 +585,8 @@ pub struct UiApp {
     previews: PreviewRegistry,
     supervisor: WallpaperSupervisor,
     tray: Option<SystemTrayIcon>,
-    /// The panel of the tray icon and the recent wallpapers it lists.
+    recents: Recents,
+    /// The panel of the tray icon.
     #[cfg(windows)]
     tray_menu: tray_menu::TrayMenu,
     #[cfg(windows)]
@@ -745,6 +749,15 @@ fn tray_labels_for_language(language: &str) -> TrayLabels {
         unmute: tr_or(language, "tray.unmute", &defaults.unmute).to_string(),
         next_wallpaper: tr_or(language, "tray.nextWallpaper", &defaults.next_wallpaper).to_string(),
         next_playlist: tr_or(language, "tray.nextPlaylist", &defaults.next_playlist).to_string(),
+        #[cfg(target_os = "linux")]
+        previous_wallpaper: tr_or(
+            language,
+            "tray.previousWallpaper",
+            &defaults.previous_wallpaper,
+        )
+        .to_string(),
+        #[cfg(target_os = "linux")]
+        recents: tr_or(language, "tray.recents", &defaults.recents).to_string(),
         reload: tr_or(language, "tray.reload", &defaults.reload).to_string(),
         exit: tr_or(language, "tray.exit", &defaults.exit).to_string(),
     }
@@ -825,8 +838,7 @@ impl UiApp {
             None
         };
 
-        #[cfg(windows)]
-        let tray_menu = tray_menu::TrayMenu::new(&config_path);
+        let recents = Recents::load(config_path.with_file_name("recents.json"));
         let mut app = Self {
             config,
             config_path,
@@ -840,8 +852,9 @@ impl UiApp {
             previews,
             supervisor,
             tray,
+            recents,
             #[cfg(windows)]
-            tray_menu,
+            tray_menu: tray_menu::TrayMenu::default(),
             #[cfg(windows)]
             icons,
             hotkeys,
@@ -1084,6 +1097,8 @@ impl UiApp {
                     HotkeyAction::TogglePause => self.handle_tray(TrayCommand::TogglePause),
                     HotkeyAction::ToggleMute => self.handle_tray(TrayCommand::ToggleMute),
                     HotkeyAction::NextWallpaper => self.handle_tray(TrayCommand::NextWallpaper),
+                    #[cfg(target_os = "linux")]
+                    HotkeyAction::PreviousWallpaper => self.open_previous(),
                     // The worker rewinds its own player, so nothing on screen blinks (#94).
                     #[cfg(windows)]
                     HotkeyAction::Replay => self.supervisor.replay(),
@@ -1887,6 +1902,8 @@ impl UiApp {
         let (items, preview_map) = build_library_items(&scan, &self.settings);
         self.previews.replace_all(preview_map);
         self.library = items;
+        #[cfg(target_os = "linux")]
+        self.sync_tray_recents();
     }
 
     /// Adds the folders and screen playlists of Wallpaper Engine to the ones here, and says what
@@ -2015,8 +2032,9 @@ impl UiApp {
         if let Some(ref mut tray) = self.tray {
             tray.update_status(paused, muted, &tip);
         }
-        #[cfg(windows)]
         self.note_recent();
+        #[cfg(target_os = "linux")]
+        self.sync_tray_recents();
     }
 
     /// Saves the settings; the next [`Self::push_state_to_ui`] says so if that failed.
@@ -2113,6 +2131,10 @@ impl UiApp {
             TrayCommand::NextWallpaper => {
                 self.advance_playlist();
             }
+            #[cfg(target_os = "linux")]
+            TrayCommand::PreviousWallpaper => self.open_previous(),
+            #[cfg(target_os = "linux")]
+            TrayCommand::OpenRecent(path) => self.open_recent(Some(&path)),
             TrayCommand::NextPlaylist => {
                 self.next_playlist();
             }

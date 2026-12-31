@@ -1,7 +1,5 @@
-//! The panel of the tray icon on Windows: what it shows, and what its buttons do. While it is
-//! closed only the paths of the recent wallpapers are kept.
+//! The panel of the tray icon on Windows: what it shows, and what its buttons do.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -10,7 +8,6 @@ use frame_scene::normalize_wallpaper_key;
 use super::{UiApp, filled_playlists};
 use crate::i18n::tr_or;
 use crate::ipc::UiRequest;
-use crate::recents::{Recents, menu_recents};
 use crate::tray_panel::{PanelAction, PanelEntry, PanelModel, PanelWords, TrayPanel};
 
 /// Files that can be shown as a picture; previews may be videos too.
@@ -40,32 +37,18 @@ struct Open {
 }
 
 /// App-side state of the panel.
+#[derive(Default)]
 pub(super) struct TrayMenu {
-    recents: RefCell<Recents>,
     open: Option<Open>,
 }
 
 impl TrayMenu {
-    pub(super) fn new(config_path: &Path) -> Self {
-        Self {
-            recents: RefCell::new(Recents::load(config_path.with_file_name("recents.json"))),
-            open: None,
-        }
-    }
-
     pub(super) const fn is_open(&self) -> bool {
         self.open.is_some()
     }
 }
 
 impl UiApp {
-    /// Notes the wallpaper on screen as the newest recent one.
-    pub(super) fn note_recent(&self) {
-        if let Some(path) = self.supervisor.active_path() {
-            self.tray_menu.recents.borrow_mut().push(path);
-        }
-    }
-
     /// Opens, serves and closes the panel; called on every round of the event loop.
     pub(super) fn tend_tray_panel(&mut self) {
         if self
@@ -220,7 +203,7 @@ impl UiApp {
         let language = self.settings.language.as_str();
         let word = |key, english| tr_or(language, key, english).to_string();
         let active = self.supervisor.active_path();
-        let recents = menu_recents(self.tray_menu.recents.borrow().paths(), active);
+        let recents = self.recent_wallpapers();
         let speed = active
             .and_then(|path| {
                 let key = normalize_wallpaper_key(path);
@@ -267,15 +250,6 @@ impl UiApp {
         (model, recents, playlists)
     }
 
-    fn title_or_name(&self, path: &Path) -> String {
-        self.find_title_for_path(path).unwrap_or_else(|| {
-            path.file_name().map_or_else(
-                || path.display().to_string(),
-                |name| name.to_string_lossy().into_owned(),
-            )
-        })
-    }
-
     fn still_picture(&self, path: &Path) -> Option<PathBuf> {
         let key = normalize_wallpaper_key(path);
         let item = self.library.iter().find(|w| w.norm_key == key)?;
@@ -299,21 +273,6 @@ impl UiApp {
                 }
             }
             PanelAction::Speed(speed) => self.set_speed(speed),
-        }
-    }
-
-    /// Shows a recent wallpaper on the default display.
-    fn open_recent(&mut self, path: Option<&PathBuf>) {
-        let Some(path) = path else {
-            return;
-        };
-        if let Some(text) = path.to_str() {
-            self.handle_ipc(UiRequest::ApplyWallpaper {
-                path: text.to_string(),
-                title: self.find_title_for_path(path),
-                monitor_key: None,
-                save_default: None,
-            });
         }
     }
 

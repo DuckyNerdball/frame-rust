@@ -27,8 +27,7 @@ pub mod ipc;
 mod linux;
 mod paste;
 pub mod protocol;
-/// Recent wallpapers of the Windows tray menu.
-#[cfg(any(windows, test))]
+/// Recent wallpapers of the tray menu.
 mod recents;
 pub mod sources;
 #[cfg(any(windows, target_os = "linux"))]

@@ -402,11 +402,12 @@ rotation off and across restarts. Turn off the displays that are not OLED.
 | Ctrl + Alt + P | Pause or resume |
 | Ctrl + Alt + M | Mute or unmute |
 | Ctrl + Alt + N | Next wallpaper |
+| Ctrl + Alt + B | Previous wallpaper; again goes back to the newer one |
 
-These work everywhere on GNOME 48 and newer. GNOME asks you once to confirm them.
-**Cancel** turns **Enable global shortcuts** off; you can turn it on again at any time in
-**Settings**, **Playlists & Hotkeys**. On GNOME 46 and 47
-they do not work, even though the Settings page still lists them.
+These work everywhere on GNOME 48 and newer. GNOME asks you once to confirm them, and again when an
+update adds one. **Cancel** turns **Enable global shortcuts** off; you can turn it on again at any
+time in **Settings**, **Playlists & Hotkeys**. On GNOME 46 and 47 they do not work, even though the
+Settings page still lists them.
 
 Inside the app window: **/** searches, **Space** pauses, **Esc** closes menus.
 
@@ -415,6 +416,11 @@ Inside the app window: **/** searches, **Space** pauses, **Esc** closes menus.
 The icon sits at the top right of the screen. Its menu has **Open frame-rust**, **Pause**,
 **Mute**, **Next Wallpaper**, **Reload** and **Exit**. Ubuntu shows it through its AppIndicator
 extension, which is on by default.
+
+Once you have changed the wallpaper, there are two more entries. **Previous Wallpaper** goes back to
+the one before, and a second time returns. **Recent Wallpapers** lists the last ten; click one to
+show it again. A wallpaper you only tried is not in the list. If each display has its own wallpaper,
+both are about the **Default display**, or about the first one if that is **All Displays**.
 
 Closing the window keeps the wallpaper running (**Minimize to system tray on close**). Without a
 tray icon, open frame-rust again to get the window back. To quit: **Settings**, **Library &

@@ -1128,6 +1128,14 @@ impl WallpaperSupervisor {
             .map(|s| s.wallpaper_path.as_path())
     }
 
+    /// Returns the wallpaper with this monitor key, if one runs there.
+    #[must_use]
+    pub fn path_on(&self, monitor_key: &str) -> Option<&Path> {
+        self.workers
+            .get(monitor_key)
+            .map(|s| s.wallpaper_path.as_path())
+    }
+
     /// Returns `true` if `path` is currently assigned to any running or paused worker.
     #[must_use]
     pub fn has_active_path(&self, normalized_key: &str) -> bool {
