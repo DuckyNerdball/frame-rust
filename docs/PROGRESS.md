@@ -1,6 +1,8 @@
 # Project Progress
 
 ## Current Phase
+- **v3.9.0 (2026-12-31)** — released; notes in `docs/releases/v3.9.0.md`. The entries below marked unreleased are part of it.
+- **Unreleased (2026-12-31)** — `#393` a replaced wallpaper closes invisibly on Hyprland, after the new one has come into view (not tried here).
 - **Unreleased (2026-12-31)** — a pause by the user keeps the picture on Windows too, as Wallpaper Engine does: the worker stays and is told to pause (before, it ended and Windows' own picture came through). After 10 seconds scenes free their GPU resources and videos put the player away (`video_rest.rs`), with the last frame left in the window. Measured offscreen: scene 549 to 110 MB private and 296 to 10 MB on the card, 4K video 793 to 104 MB and 409 to 0; both go on within a second, without a dark frame. Web pages (250 MB with their browser) and pictures keep what they have, and so do videos on several displays with one decoder and those that stop on purpose. Not tried with two displays.
 - **Unreleased (2026-12-31)** — "next" by hand takes any wallpaper when the active playlist has none to show; it did nothing.
 - **Unreleased (2026-12-31)** — `#389` the alignment is set for all wallpapers that are picked with Ctrl or Shift, not only for the one shown in the panel; loose pictures and GIFs of a library folder have the alignment, zoom and position settings too (they were hidden). `#390` favorites of a public Steam profile, tried on Windows with a private and an unknown profile only.
