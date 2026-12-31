@@ -148,6 +148,7 @@ pub fn cmd_run_web(args: &[String]) -> Result<(), String> {
     for win in host.windows() {
         let cfg = WebWallpaperConfig {
             root_dir: root_dir.clone(),
+            preset_dir: preset_dir.clone(),
             entry_file: entry_file.clone(),
             width: win.monitor().bounds.width(),
             height: win.monitor().bounds.height(),
@@ -218,6 +219,7 @@ pub fn cmd_run_web(args: &[String]) -> Result<(), String> {
         &mut host,
         &mut views,
         &root_dir,
+        preset_dir.as_deref(),
         &entry_file,
         project.as_ref(),
         target_fps,
@@ -330,6 +332,7 @@ body { margin: 0; background: #101828; color: #e2e8f0; font-family: sans-serif; 
         win,
         WebWallpaperConfig {
             root_dir,
+            preset_dir: None,
             entry_file,
             width: win.monitor().bounds.width(),
             height: win.monitor().bounds.height(),
@@ -559,6 +562,7 @@ fn run_web_event_loop(
     host: &mut DesktopHost,
     views: &mut HashMap<String, WebWallpaperView>,
     root_dir: &Path,
+    preset_dir: Option<&Path>,
     entry_file: &str,
     project: Option<&frame_scene::WallpaperProject>,
     target_fps: u32,
@@ -657,6 +661,7 @@ fn run_web_event_loop(
                     {
                         let cfg = WebWallpaperConfig {
                             root_dir: root_dir.to_path_buf(),
+                            preset_dir: preset_dir.map(Path::to_path_buf),
                             entry_file: entry_file.to_string(),
                             width: added.bounds.width(),
                             height: added.bounds.height(),

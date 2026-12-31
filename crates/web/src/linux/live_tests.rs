@@ -66,6 +66,7 @@ fn view(root: &Path, allow_web_redirects: bool) -> WebWallpaperView {
     };
     let config = WebWallpaperConfig {
         root_dir: root.to_path_buf(),
+        preset_dir: None,
         entry_file: "index.html".to_string(),
         width: 1920,
         height: 1080,
@@ -327,6 +328,7 @@ addEventListener("mouseup", e => { if (!e.isTrusted) ++window.syntheticClicks; }
         };
         let config = WebWallpaperConfig {
             root_dir: base.clone(),
+            preset_dir: None,
             entry_file: "index.html".to_string(),
             width: geometry.width().max(1) as u32 * scale,
             height: geometry.height().max(1) as u32 * scale,
