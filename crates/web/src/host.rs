@@ -79,6 +79,9 @@ pub enum WebIpcMessage {
 pub struct WebWallpaperConfig {
     /// Root folder of the web wallpaper on disk.
     pub root_dir: PathBuf,
+    /// Folder of the Workshop preset shown with this wallpaper, whose own pictures the page may use
+    /// (Windows only so far).
+    pub preset_dir: Option<PathBuf>,
     /// Relative entry HTML path (e.g. `"index.html"`).
     pub entry_file: String,
     /// Initial physical viewport width.
@@ -208,6 +211,7 @@ impl WebWallpaperView {
             ));
         }
         let root_for_protocol = config.root_dir.clone();
+        let preset_for_protocol = config.preset_dir.clone();
         let entry_url = build_entry_url(&config.entry_file);
 
         let ipc_inbox: Arc<Mutex<Vec<WebIpcMessage>>> = Arc::new(Mutex::new(Vec::new()));
@@ -235,6 +239,7 @@ impl WebWallpaperView {
             }
             let mut web_context = WebContext::new(Some(data_dir.clone()));
             let root_for_protocol = root_for_protocol.clone();
+            let preset_for_protocol = preset_for_protocol.clone();
             let ipc_sink = Arc::clone(&ipc_sink);
             let dom_ready_sink = Arc::clone(&dom_ready_sink);
             let res = WebViewBuilder::new_with_web_context(&mut web_context)
@@ -248,7 +253,7 @@ impl WebWallpaperView {
                 .with_initialization_script(&preload_js)
                 .with_additional_browser_args(browser_args)
                 .with_custom_protocol(WALLPAPER_PROTOCOL_SCHEME.to_string(), move |_wv_id, req| {
-                    serve_local_asset(&root_for_protocol, &req)
+                    serve_local_asset(&root_for_protocol, preset_for_protocol.as_deref(), &req)
                 })
                 .with_ipc_handler(move |req| {
                     if let Ok(val) = serde_json::from_str::<Value>(req.body()) {
