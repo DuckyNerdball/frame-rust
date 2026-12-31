@@ -659,6 +659,7 @@
   "tray.openUi": "開啟 frame-rust",
   "tray.pause": "暫停",
   "tray.reload": "重新載入",
+  "tray.recents": "最近的桌布",
   "tray.resume": "繼續",
   "tray.tooltip": "frame-rust — {title}",
   "tray.tooltipDefault": "frame-rust — 動態桌布引擎",

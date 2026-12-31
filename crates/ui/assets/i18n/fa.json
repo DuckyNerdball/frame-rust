@@ -820,6 +820,7 @@
   "tray.openUi": "باز کردن frame-rust",
   "tray.pause": "توقف موقت",
   "tray.reload": "بارگذاری مجدد",
+  "tray.recents": "تصاویر زمینه اخیر",
   "tray.resume": "ادامه",
   "tray.tooltip": "frame-rust — {title}",
   "tray.tooltipDefault": "frame-rust — موتور تصویر زمینه زنده",

@@ -847,6 +847,7 @@
   "tray.openUi": "Открыть frame-rust",
   "tray.pause": "Пауза",
   "tray.reload": "Перезагрузить",
+  "tray.recents": "Недавние обои",
   "tray.resume": "Продолжить",
   "tray.tooltip": "frame-rust — {title}",
   "tray.tooltipDefault": "frame-rust — живые обои",

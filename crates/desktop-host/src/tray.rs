@@ -1,19 +1,38 @@
 //! Native Windows system tray icon (`Shell_NotifyIconW`) with RAII cleanup,
 //! left-click and right-click activation, and a matte-dark custom owner-drawn
-//! Win32 popup menu (`Open frame-rust`, `Pause/Resume`, `Mute/Unmute`, `Reload`, `Exit`).
+//! Win32 popup menu. With the UI it shows a preview of the wallpaper on screen, a row of
+//! playback buttons (previous, play/pause, next, mute), `Open frame-rust`, the recent
+//! wallpapers, `Reload` and `Exit`; workers keep the plain `Pause`/`Mute`/`Reload`/`Exit` menu.
+//! The preview picture is decoded only while the menu is open.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::ffi::c_void;
 use std::mem::size_of;
+use std::os::windows::ffi::OsStrExt;
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{
+    COLORREF, GENERIC_READ, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
+};
 use windows::Win32::Graphics::Gdi::{
-    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, CreatePen, CreateSolidBrush,
-    DEFAULT_CHARSET, DT_LEFT, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, FillRect,
-    GetStockObject, HBRUSH, HFONT, HGDIOBJ, HPEN, LineTo, MONITOR_DEFAULTTONEAREST,
-    MonitorFromPoint, MoveToEx, NULL_PEN, OUT_TT_PRECIS, PS_SOLID, RoundRect, SelectObject,
-    SetBkMode, SetTextColor, TRANSPARENT,
+    AC_SRC_ALPHA, AC_SRC_OVER, AlphaBlend, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
+    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateCompatibleDC, CreateDIBSection, CreateFontW,
+    CreatePen, CreateSolidBrush, DEFAULT_CHARSET, DIB_RGB_COLORS, DT_CENTER, DT_END_ELLIPSIS,
+    DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW,
+    ExcludeClipRect, FillRect, GetStockObject, HBITMAP, HBRUSH, HDC, HFONT, HGDIOBJ, HPEN, LineTo,
+    MONITOR_DEFAULTTONEAREST, MonitorFromPoint, MoveToEx, NULL_PEN, OUT_TT_PRECIS, PS_SOLID,
+    RoundRect, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+};
+use windows::Win32::Graphics::Imaging::{
+    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory, IWICPalette,
+    WICBitmapDitherTypeNone, WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom,
+    WICDecodeMetadataCacheOnDemand,
+};
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+    CoUninitialize,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{
@@ -26,20 +45,22 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
-    DestroyIcon, DestroyMenu, DispatchMessageW, GWLP_USERDATA, GetCursorPos, GetWindowLongPtrW,
-    HICON, HMENU, IDI_APPLICATION, LR_DEFAULTCOLOR, LoadIconW, MENUINFO, MF_DISABLED, MF_ENABLED,
-    MF_GRAYED, MF_OWNERDRAW, MIM_BACKGROUND, MIM_STYLE, MNS_NOCHECK, PBT_APMRESUMEAUTOMATIC,
-    PBT_APMSUSPEND, PM_REMOVE, PeekMessageW, PostMessageW, RegisterClassW, RegisterWindowMessageW,
-    SetForegroundWindow, SetMenuInfo, SetWindowLongPtrW, TPM_LEFTBUTTON, TPM_NONOTIFY,
-    TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WM_APP,
-    WM_DISPLAYCHANGE, WM_DRAWITEM, WM_ENDSESSION, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_MEASUREITEM,
-    WM_NULL, WM_POWERBROADCAST, WM_RBUTTONUP, WNDCLASSW, WS_OVERLAPPED,
+    DestroyIcon, DestroyMenu, DispatchMessageW, GWLP_USERDATA, GetCursorPos, GetMenuItemRect,
+    GetMessagePos, GetWindowLongPtrW, HICON, HMENU, IDI_APPLICATION, LR_DEFAULTCOLOR, LoadIconW,
+    MENUINFO, MF_DISABLED, MF_ENABLED, MF_GRAYED, MF_OWNERDRAW, MF_POPUP, MIM_BACKGROUND,
+    MIM_STYLE, MNS_NOCHECK, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, PM_REMOVE, PeekMessageW,
+    PostMessageW, RegisterClassW, RegisterWindowMessageW, SetForegroundWindow, SetMenuInfo,
+    SetWindowLongPtrW, TPM_LEFTBUTTON, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+    TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WM_APP, WM_DISPLAYCHANGE, WM_DRAWITEM,
+    WM_ENDSESSION, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_MEASUREITEM, WM_MENUSELECT, WM_NULL,
+    WM_POWERBROADCAST, WM_RBUTTONUP, WNDCLASSW, WS_OVERLAPPED,
 };
 use windows::core::PCWSTR;
 
 use crate::error::{Result, last_win32_err, win32_err};
 use crate::raii::{OwnedHwnd, WindowClassGuard};
-pub use crate::{TrayCommand, TrayLabels};
+use crate::tray_layout::{self, Rect};
+pub use crate::{MAX_RECENTS, TrayCommand, TrayLabels, TrayMenuState};
 
 const WM_TRAY_CALLBACK: u32 = WM_APP + 42;
 const TRAY_ICON_UID: u32 = 1;
@@ -51,6 +72,30 @@ const CMD_RELOAD: usize = 1003;
 const CMD_EXIT: usize = 1004;
 const CMD_NEXT_WALLPAPER: usize = 1005;
 const CMD_NEXT_PLAYLIST: usize = 1006;
+/// The playback button row; which button was hit comes from the click position.
+const CMD_BUTTON_ROW: usize = 1007;
+/// Recent wallpaper `i` is `CMD_RECENT_BASE + i`, `i < MAX_RECENTS`.
+const CMD_RECENT_BASE: usize = 1100;
+
+/// Buttons of the playback row, left to right.
+const ROW_BUTTONS: usize = 4;
+/// Menu width at 96 DPI: plain worker menu and the UI menu with preview and buttons.
+const MENU_WIDTH_PLAIN: i32 = 184;
+const MENU_WIDTH_RICH: i32 = 240;
+/// Preview layout at 96 DPI: side and top padding, 16:9 picture box, title line.
+const PREVIEW_PAD: i32 = 12;
+const PREVIEW_TITLE_H: i32 = 28;
+const BUTTON_ROW_H: i32 = 40;
+/// Largest preview picture decoded for the menu (64 megapixels).
+const MAX_PREVIEW_PIXELS: u64 = 64 * 1024 * 1024;
+/// "Segoe MDL2 Assets" glyphs (Windows 10 and 11).
+const GLYPH_PREVIOUS: u16 = 0xE892;
+const GLYPH_PLAY: u16 = 0xE768;
+const GLYPH_PAUSE: u16 = 0xE769;
+const GLYPH_NEXT: u16 = 0xE893;
+const GLYPH_VOLUME: u16 = 0xE767;
+const GLYPH_MUTE: u16 = 0xE74F;
+const GLYPH_CHEVRON_RIGHT: u16 = 0xE76C;
 
 // Native Windows 11 dark context menu palette (Win32 COLORREF is 0x00BBGGRR).
 const COLOR_MENU_BG: COLORREF = COLORREF(0x002B_2B2B); // #2b2b2b
@@ -58,27 +103,96 @@ const COLOR_MENU_HOVER: COLORREF = COLORREF(0x0038_3838); // #383838
 const COLOR_MENU_SEP: COLORREF = COLORREF(0x003E_3E3E); // #3e3e3e
 const COLOR_MENU_TEXT: COLORREF = COLORREF(0x00F3_F3F3); // #f3f3f3
 const COLOR_MENU_CHECK: COLORREF = COLORREF(0x00E0_E0E0); // #e0e0e0
+const COLOR_MENU_DIM: COLORREF = COLORREF(0x0080_8080); // #808080
 
 static NEXT_TRAY_CLASS_ID: AtomicUsize = AtomicUsize::new(1);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ItemKind {
+    /// A text row with a command.
+    Text,
+    Separator,
+    /// Picture and title of the wallpaper on screen; not selectable.
+    Preview,
+    /// The playback button row ([`CMD_BUTTON_ROW`]).
+    Buttons,
+    /// The "Recent Wallpapers" row opening the submenu of [`ItemKind::Recent`] rows.
+    Submenu,
+    /// A recent wallpaper, inside the submenu.
+    Recent,
+}
 
 #[derive(Debug, Clone)]
 struct TrayMenuItem {
     id: usize,
-    is_separator: bool,
+    kind: ItemKind,
     is_primary: bool,
     checked: bool,
     label: Vec<u16>,
 }
 
+impl TrayMenuItem {
+    fn new(id: usize, kind: ItemKind, label: &str) -> Self {
+        Self {
+            id,
+            kind,
+            is_primary: false,
+            checked: false,
+            label: if label.is_empty() {
+                Vec::new()
+            } else {
+                encode_wide(label)
+            },
+        }
+    }
+
+    fn separator() -> Self {
+        Self::new(0, ItemKind::Separator, "")
+    }
+}
+
+/// The preview picture, decoded for one opening of the menu.
+struct PreviewBitmap {
+    bitmap: OwnedBitmap,
+    width: i32,
+    height: i32,
+}
+
 struct ActiveMenuRenderState {
     items: Vec<TrayMenuItem>,
     dpi: u32,
+    width: i32,
+    paused: bool,
+    muted: bool,
+    has_previous: bool,
+    preview: Option<PreviewBitmap>,
+    /// Position of the button row in the top-level menu, for `GetMenuItemRect`.
+    button_row_pos: Option<u32>,
+    /// Screen rectangle of the button row, noted while the menu window exists.
+    button_row_rect: Cell<Option<RECT>>,
     font_regular: OwnedFont,
     font_bold: OwnedFont,
+    font_icons: OwnedFont,
+    font_chevron: OwnedFont,
     brush_bg: OwnedBrush,
     brush_hover: OwnedBrush,
     brush_sep: OwnedBrush,
     pen_check: OwnedPen,
+}
+
+impl ActiveMenuRenderState {
+    /// Notes the button row's screen rectangle; `hmenu` is the top-level menu.
+    fn note_button_row_rect(&self, hmenu: HMENU) {
+        let Some(pos) = self.button_row_pos else {
+            return;
+        };
+        let mut rc = RECT::default();
+        // SAFETY: `hmenu` is the live popup menu `TrackPopupMenu` is showing; with no window
+        // given, Windows finds the menu window itself. `rc` is a valid out pointer.
+        if unsafe { GetMenuItemRect(None, hmenu, pos, &mut rc) }.is_ok() {
+            self.button_row_rect.set(Some(rc));
+        }
+    }
 }
 
 struct TraySharedState {
@@ -87,6 +201,7 @@ struct TraySharedState {
     muted: bool,
     has_playlists: bool,
     labels: TrayLabels,
+    menu: TrayMenuState,
     tooltip: String,
     taskbar_created_msg: u32,
     needs_readd: bool,
@@ -170,7 +285,11 @@ struct OwnedFont(HFONT);
 
 impl OwnedFont {
     fn segoe_ui(px_height: i32, weight: i32) -> Self {
-        let face = encode_wide("Segoe UI");
+        Self::with_face("Segoe UI", px_height, weight)
+    }
+
+    fn with_face(face: &str, px_height: i32, weight: i32) -> Self {
+        let face = encode_wide(face);
         // SAFETY: `CreateFontW` creates an owned GDI font handle from a NUL-terminated UTF-16 face name.
         let hfont = unsafe {
             CreateFontW(
@@ -201,6 +320,62 @@ impl Drop for OwnedFont {
             unsafe {
                 let _ = DeleteObject(HGDIOBJ(self.0.0));
             }
+        }
+    }
+}
+
+/// RAII wrapper around a GDI `HBITMAP` (a DIB section).
+struct OwnedBitmap(HBITMAP);
+
+impl Drop for OwnedBitmap {
+    fn drop(&mut self) {
+        if !self.0.0.is_null() {
+            // SAFETY: `self.0` is an exclusively owned bitmap, selected into a memory DC only for
+            // the length of one `AlphaBlend` call.
+            unsafe {
+                let _ = DeleteObject(HGDIOBJ(self.0.0));
+            }
+        }
+    }
+}
+
+/// RAII wrapper around a memory DC from `CreateCompatibleDC`.
+struct OwnedMemoryDc(HDC);
+
+impl Drop for OwnedMemoryDc {
+    fn drop(&mut self) {
+        if !self.0.0.is_null() {
+            // SAFETY: `self.0` came from `CreateCompatibleDC` and is owned here; the caller put
+            // back its original bitmap before the drop.
+            unsafe {
+                let _ = DeleteDC(self.0);
+            }
+        }
+    }
+}
+
+/// COM for the current thread while the preview is decoded. A thread that already has COM
+/// (the UI thread, for WebView2) just keeps it.
+struct ComScope {
+    initialized: bool,
+}
+
+impl ComScope {
+    fn enter() -> Self {
+        // SAFETY: `CoInitializeEx` may be called on any thread; `S_FALSE` (already initialized)
+        // also counts and is paired with `CoUninitialize`; `RPC_E_CHANGED_MODE` is not.
+        let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        Self {
+            initialized: hr.is_ok(),
+        }
+    }
+}
+
+impl Drop for ComScope {
+    fn drop(&mut self) {
+        if self.initialized {
+            // SAFETY: Paired with a successful `CoInitializeEx` on this thread.
+            unsafe { CoUninitialize() };
         }
     }
 }
@@ -280,6 +455,7 @@ impl SystemTrayIcon {
             muted: false,
             has_playlists: false,
             labels,
+            menu: TrayMenuState::default(),
             tooltip: tooltip.to_string(),
             taskbar_created_msg,
             needs_readd: false,
@@ -353,6 +529,13 @@ impl SystemTrayIcon {
     /// Whether the menu offers "Next Playlist".
     pub fn set_has_playlists(&self, has_playlists: bool) {
         self.state.borrow_mut().has_playlists = has_playlists;
+    }
+
+    /// Replaces the preview, title and recent wallpapers the UI menu shows. Cheap: nothing is
+    /// decoded until the menu opens.
+    pub fn set_menu_state(&self, mut menu: TrayMenuState) {
+        menu.recents.truncate(MAX_RECENTS);
+        self.state.borrow_mut().menu = menu;
     }
 
     /// Shows a Windows notification from the tray icon. Clicking it opens the window.
@@ -511,88 +694,103 @@ fn dpi_at_point(pt: POINT) -> u32 {
     96
 }
 
+/// The menu rows. With the UI: preview (when a wallpaper is on screen), playback buttons,
+/// `Open frame-rust`, `Next Playlist`, the recents submenu (when there are recents), `Reload`
+/// and `Exit`. Workers: `Pause`/`Resume`, `Mute`/`Unmute`, `Reload`, `Exit`.
 fn build_menu_items(
     has_ui: bool,
     paused: bool,
     muted: bool,
     has_playlists: bool,
     labels: &TrayLabels,
+    menu: &TrayMenuState,
 ) -> Vec<TrayMenuItem> {
-    let mut items = Vec::with_capacity(8);
+    let mut items = Vec::with_capacity(12 + menu.recents.len());
     if has_ui {
-        items.push(TrayMenuItem {
-            id: CMD_OPEN_UI,
-            is_separator: false,
-            is_primary: true,
-            checked: false,
-            label: encode_wide(&labels.open_ui),
-        });
-        items.push(TrayMenuItem {
-            id: 0,
-            is_separator: true,
-            is_primary: false,
-            checked: false,
-            label: Vec::new(),
-        });
-    }
-    items.push(TrayMenuItem {
-        id: CMD_TOGGLE_PAUSE,
-        is_separator: false,
-        is_primary: false,
-        checked: paused,
-        label: encode_wide(if paused {
-            &labels.resume
-        } else {
-            &labels.pause
-        }),
-    });
-    items.push(TrayMenuItem {
-        id: CMD_TOGGLE_MUTE,
-        is_separator: false,
-        is_primary: false,
-        checked: muted,
-        label: encode_wide(if muted { &labels.unmute } else { &labels.mute }),
-    });
-    if has_ui {
-        items.push(TrayMenuItem {
-            id: CMD_NEXT_WALLPAPER,
-            is_separator: false,
-            is_primary: false,
-            checked: false,
-            label: encode_wide(&labels.next_wallpaper),
-        });
-        if has_playlists {
-            items.push(TrayMenuItem {
-                id: CMD_NEXT_PLAYLIST,
-                is_separator: false,
-                is_primary: false,
-                checked: false,
-                label: encode_wide(&labels.next_playlist),
-            });
+        if let Some(title) = &menu.title {
+            items.push(TrayMenuItem::new(0, ItemKind::Preview, title));
         }
+        items.push(TrayMenuItem::new(CMD_BUTTON_ROW, ItemKind::Buttons, ""));
+        items.push(TrayMenuItem::separator());
+        let mut open = TrayMenuItem::new(CMD_OPEN_UI, ItemKind::Text, &labels.open_ui);
+        open.is_primary = true;
+        items.push(open);
+        items.push(TrayMenuItem::separator());
+        if has_playlists {
+            items.push(TrayMenuItem::new(
+                CMD_NEXT_PLAYLIST,
+                ItemKind::Text,
+                &labels.next_playlist,
+            ));
+        }
+        if !menu.recents.is_empty() {
+            items.push(TrayMenuItem::new(0, ItemKind::Submenu, &labels.recents));
+            for (i, title) in menu.recents.iter().take(MAX_RECENTS).enumerate() {
+                items.push(TrayMenuItem::new(
+                    CMD_RECENT_BASE + i,
+                    ItemKind::Recent,
+                    title,
+                ));
+            }
+        }
+    } else {
+        let mut pause = TrayMenuItem::new(
+            CMD_TOGGLE_PAUSE,
+            ItemKind::Text,
+            if paused {
+                &labels.resume
+            } else {
+                &labels.pause
+            },
+        );
+        pause.checked = paused;
+        items.push(pause);
+        let mut mute = TrayMenuItem::new(
+            CMD_TOGGLE_MUTE,
+            ItemKind::Text,
+            if muted { &labels.unmute } else { &labels.mute },
+        );
+        mute.checked = muted;
+        items.push(mute);
     }
-    items.push(TrayMenuItem {
-        id: CMD_RELOAD,
-        is_separator: false,
-        is_primary: false,
-        checked: false,
-        label: encode_wide(&labels.reload),
-    });
-    items.push(TrayMenuItem {
-        id: 0,
-        is_separator: true,
-        is_primary: false,
-        checked: false,
-        label: Vec::new(),
-    });
-    items.push(TrayMenuItem {
-        id: CMD_EXIT,
-        is_separator: false,
-        is_primary: false,
-        checked: false,
-        label: encode_wide(&labels.exit),
-    });
+    items.push(TrayMenuItem::new(
+        CMD_RELOAD,
+        ItemKind::Text,
+        &labels.reload,
+    ));
+    items.push(TrayMenuItem::separator());
+    items.push(TrayMenuItem::new(CMD_EXIT, ItemKind::Text, &labels.exit));
     items
+}
+
+/// The command for a button of the playback row.
+fn row_button_command(index: usize, has_previous: bool) -> Option<TrayCommand> {
+    match index {
+        0 if has_previous => Some(TrayCommand::PreviousWallpaper),
+        1 => Some(TrayCommand::TogglePause),
+        2 => Some(TrayCommand::NextWallpaper),
+        3 => Some(TrayCommand::ToggleMute),
+        _ => None,
+    }
+}
+
+/// Maps the id `TrackPopupMenu` returned to a command (the button row is handled apart).
+fn command_for_id(id: usize) -> Option<TrayCommand> {
+    match id {
+        CMD_OPEN_UI => Some(TrayCommand::OpenUi),
+        CMD_NEXT_WALLPAPER => Some(TrayCommand::NextWallpaper),
+        CMD_NEXT_PLAYLIST => Some(TrayCommand::NextPlaylist),
+        CMD_TOGGLE_PAUSE => Some(TrayCommand::TogglePause),
+        CMD_TOGGLE_MUTE => Some(TrayCommand::ToggleMute),
+        CMD_RELOAD => Some(TrayCommand::Reload),
+        CMD_EXIT => Some(TrayCommand::Exit),
+        id if (CMD_RECENT_BASE..CMD_RECENT_BASE + MAX_RECENTS).contains(&id) => {
+            u8::try_from(id - CMD_RECENT_BASE)
+                .ok()
+                .map(TrayCommand::OpenRecent)
+        }
+        _ => None,
+    }
 }
 
 /// Records sleep, resume and session-end messages, so a log shows what happened to the process
@@ -645,15 +843,33 @@ unsafe extern "system" fn tray_wnd_proc(
                 // SAFETY: `lparam` is a valid `MEASUREITEMSTRUCT` pointer supplied by Windows during `TrackPopupMenu`.
                 let mis = unsafe { &mut *mis_ptr };
                 if let Some(item) = active.items.get(mis.itemData) {
-                    mis.itemWidth = scale_px(184, active.dpi) as u32;
-                    mis.itemHeight = if item.is_separator {
-                        scale_px(8, active.dpi) as u32
-                    } else {
-                        scale_px(28, active.dpi) as u32
-                    };
+                    let dpi = active.dpi;
+                    mis.itemWidth = scale_px(active.width, dpi) as u32;
+                    mis.itemHeight = match item.kind {
+                        ItemKind::Separator => scale_px(8, dpi),
+                        ItemKind::Preview => {
+                            let picture = active
+                                .preview
+                                .as_ref()
+                                .map_or(0, |_| preview_box_height(active.width, dpi));
+                            scale_px(PREVIEW_PAD, dpi) + picture + scale_px(PREVIEW_TITLE_H, dpi)
+                        }
+                        ItemKind::Buttons => scale_px(BUTTON_ROW_H, dpi),
+                        ItemKind::Text | ItemKind::Submenu | ItemKind::Recent => scale_px(28, dpi),
+                    } as u32;
                     return LRESULT(1);
                 }
             }
+        }
+
+        // The button row's screen rectangle can only be read while the menu window exists.
+        if msg == WM_MENUSELECT
+            && (wparam.0 & 0xFFFF) == CMD_BUTTON_ROW
+            && lparam.0 != 0
+            && let Ok(st) = state_cell.try_borrow()
+            && let Some(ref active) = st.active_menu
+        {
+            active.note_button_row_rect(HMENU(lparam.0 as *mut c_void));
         }
 
         if msg == WM_DRAWITEM {
@@ -728,7 +944,21 @@ fn draw_dark_menu_item(dis: &DRAWITEMSTRUCT, active: &ActiveMenuRenderState) {
     unsafe {
         FillRect(hdc, &rc, active.brush_bg.0);
 
-        if item.is_separator {
+        match item.kind {
+            ItemKind::Preview => {
+                draw_preview(hdc, rc, item, active);
+                return;
+            }
+            ItemKind::Buttons => {
+                // For menus `hwndItem` holds the `HMENU` the item belongs to.
+                active.note_button_row_rect(HMENU(dis.hwndItem.0));
+                draw_button_row(hdc, rc, active);
+                return;
+            }
+            _ => {}
+        }
+
+        if item.kind == ItemKind::Separator {
             let mid_y = (rc.top + rc.bottom) / 2;
             let sep_rc = RECT {
                 left: rc.left + scale_px(8, dpi),
@@ -794,9 +1024,275 @@ fn draw_dark_menu_item(dis: &DRAWITEMSTRUCT, active: &ActiveMenuRenderState) {
             hdc,
             &mut text_buf,
             &mut text_rc,
-            DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
         );
         let _ = SelectObject(hdc, old_font);
+
+        if item.kind == ItemKind::Submenu {
+            let old_font = SelectObject(hdc, HGDIOBJ(active.font_chevron.0.0));
+            let mut chevron = [GLYPH_CHEVRON_RIGHT];
+            let mut chevron_rc = RECT {
+                left: rc.right - scale_px(28, dpi),
+                top: rc.top,
+                right: rc.right - scale_px(10, dpi),
+                bottom: rc.bottom,
+            };
+            let _ = DrawTextW(
+                hdc,
+                &mut chevron,
+                &mut chevron_rc,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+            );
+            let _ = SelectObject(hdc, old_font);
+            // Keep Windows from painting its own (light) submenu arrow over the dark row.
+            let _ = ExcludeClipRect(hdc, rc.left, rc.top, rc.right, rc.bottom);
+        }
+    }
+}
+
+/// Height of the 16:9 picture box of the preview for a menu `width` (at 96 DPI) at `dpi`.
+fn preview_box_height(width: i32, dpi: u32) -> i32 {
+    scale_px((width - 2 * PREVIEW_PAD) * 9 / 16, dpi)
+}
+
+/// The picture box of the preview row `rc`.
+fn preview_box(rc: RECT, width: i32, dpi: u32) -> Rect {
+    let top = rc.top + scale_px(PREVIEW_PAD, dpi);
+    Rect {
+        left: rc.left + scale_px(PREVIEW_PAD, dpi),
+        top,
+        right: rc.right - scale_px(PREVIEW_PAD, dpi),
+        bottom: top + preview_box_height(width, dpi),
+    }
+}
+
+/// Draws the preview picture (if decoded) and the wallpaper title under it.
+fn draw_preview(hdc: HDC, rc: RECT, item: &TrayMenuItem, active: &ActiveMenuRenderState) {
+    let dpi = active.dpi;
+    let mut title_top = rc.top + scale_px(PREVIEW_PAD, dpi);
+    if let Some(preview) = &active.preview {
+        let area = preview_box(rc, active.width, dpi);
+        title_top = area.bottom;
+        if let Some(dest) = tray_layout::fit_centered(
+            area,
+            preview.width.unsigned_abs(),
+            preview.height.unsigned_abs(),
+        ) {
+            blit_premultiplied(hdc, dest, preview);
+        }
+    }
+    // SAFETY: `hdc` is the menu DC of the current `WM_DRAWITEM`; the font outlives the call and
+    // is deselected before returning.
+    unsafe {
+        let old_font = SelectObject(hdc, HGDIOBJ(active.font_bold.0.0));
+        let _ = SetBkMode(hdc, TRANSPARENT);
+        let _ = SetTextColor(hdc, COLOR_MENU_TEXT);
+        let mut text_rc = RECT {
+            left: rc.left + scale_px(PREVIEW_PAD, dpi),
+            top: title_top,
+            right: rc.right - scale_px(PREVIEW_PAD, dpi),
+            bottom: rc.bottom,
+        };
+        let mut text = item.label.clone();
+        if text.last() == Some(&0) {
+            text.pop();
+        }
+        let _ = DrawTextW(
+            hdc,
+            &mut text,
+            &mut text_rc,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
+        );
+        let _ = SelectObject(hdc, old_font);
+    }
+}
+
+/// Copies the premultiplied BGRA preview to `dest` on `hdc`, alpha kept.
+fn blit_premultiplied(hdc: HDC, dest: Rect, preview: &PreviewBitmap) {
+    // SAFETY: the memory DC is owned by `OwnedMemoryDc`; the preview bitmap is selected into it
+    // only for the `AlphaBlend` call and the original bitmap is put back before the DC is freed.
+    unsafe {
+        let mem = OwnedMemoryDc(CreateCompatibleDC(Some(hdc)));
+        if mem.0.0.is_null() {
+            return;
+        }
+        let old = SelectObject(mem.0, HGDIOBJ(preview.bitmap.0.0));
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        let _ = AlphaBlend(
+            hdc,
+            dest.left,
+            dest.top,
+            dest.width(),
+            dest.height(),
+            mem.0,
+            0,
+            0,
+            preview.width,
+            preview.height,
+            blend,
+        );
+        let _ = SelectObject(mem.0, old);
+    }
+}
+
+/// Draws the previous, play/pause, next and mute glyphs, one per equal slot of the row.
+fn draw_button_row(hdc: HDC, rc: RECT, active: &ActiveMenuRenderState) {
+    let row = Rect {
+        left: rc.left,
+        top: rc.top,
+        right: rc.right,
+        bottom: rc.bottom,
+    };
+    let glyphs = [
+        (GLYPH_PREVIOUS, active.has_previous),
+        (
+            if active.paused {
+                GLYPH_PLAY
+            } else {
+                GLYPH_PAUSE
+            },
+            true,
+        ),
+        (GLYPH_NEXT, true),
+        (
+            if active.muted {
+                GLYPH_MUTE
+            } else {
+                GLYPH_VOLUME
+            },
+            true,
+        ),
+    ];
+    // SAFETY: `hdc` is the menu DC of the current `WM_DRAWITEM`; the icon font outlives the call
+    // and is deselected before returning.
+    unsafe {
+        let old_font = SelectObject(hdc, HGDIOBJ(active.font_icons.0.0));
+        let _ = SetBkMode(hdc, TRANSPARENT);
+        for (i, (glyph, enabled)) in glyphs.into_iter().enumerate() {
+            let slot = tray_layout::button_slot(row, ROW_BUTTONS, i);
+            let mut slot_rc = RECT {
+                left: slot.left,
+                top: slot.top,
+                right: slot.right,
+                bottom: slot.bottom,
+            };
+            let _ = SetTextColor(
+                hdc,
+                if enabled {
+                    COLOR_MENU_TEXT
+                } else {
+                    COLOR_MENU_DIM
+                },
+            );
+            let mut text = [glyph];
+            let _ = DrawTextW(
+                hdc,
+                &mut text,
+                &mut slot_rc,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+            );
+        }
+        let _ = SelectObject(hdc, old_font);
+    }
+}
+
+/// Decodes the still picture at `path` scaled to fit `max_w` x `max_h` into a premultiplied
+/// BGRA DIB section. Runs only when the menu opens; any failure gives `None` (title only).
+fn decode_preview(path: &Path, max_w: i32, max_h: i32) -> Option<PreviewBitmap> {
+    let _com = ComScope::enter();
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    // SAFETY: COM is initialized on this thread for the scope of `_com`, which drops after every
+    // COM object below. `wide` is NUL-terminated and outlives the call that reads it. The DIB
+    // section holds `stride * height` bytes, exactly the slice `CopyPixels` fills.
+    unsafe {
+        let factory: IWICImagingFactory =
+            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+        let decoder = factory
+            .CreateDecoderFromFilename(
+                PCWSTR::from_raw(wide.as_ptr()),
+                None,
+                GENERIC_READ,
+                WICDecodeMetadataCacheOnDemand,
+            )
+            .ok()?;
+        let frame = decoder.GetFrame(0).ok()?;
+        let (mut image_w, mut image_h) = (0u32, 0u32);
+        frame.GetSize(&mut image_w, &mut image_h).ok()?;
+        // A preview file comes with the wallpaper; refuse sizes no real preview has.
+        if u64::from(image_w) * u64::from(image_h) > MAX_PREVIEW_PIXELS {
+            return None;
+        }
+        let fit = tray_layout::fit_centered(
+            Rect {
+                left: 0,
+                top: 0,
+                right: max_w,
+                bottom: max_h,
+            },
+            image_w,
+            image_h,
+        )?;
+        let (w, h) = (fit.width(), fit.height());
+        let scaler = factory.CreateBitmapScaler().ok()?;
+        scaler
+            .Initialize(
+                &frame,
+                w.unsigned_abs(),
+                h.unsigned_abs(),
+                WICBitmapInterpolationModeFant,
+            )
+            .ok()?;
+        let converter = factory.CreateFormatConverter().ok()?;
+        converter
+            .Initialize(
+                &scaler,
+                &GUID_WICPixelFormat32bppPBGRA,
+                WICBitmapDitherTypeNone,
+                None::<&IWICPalette>,
+                0.0,
+                WICBitmapPaletteTypeCustom,
+            )
+            .ok()?;
+
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                // Negative height: rows top-down, as WIC writes them.
+                biHeight: -h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits: *mut c_void = std::ptr::null_mut();
+        let bitmap =
+            OwnedBitmap(CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0).ok()?);
+        if bits.is_null() {
+            return None;
+        }
+        let stride = w.unsigned_abs() * 4;
+        let len = stride as usize * h.unsigned_abs() as usize;
+        let pixels = std::slice::from_raw_parts_mut(bits.cast::<u8>(), len);
+        converter
+            .CopyPixels(std::ptr::null(), stride, pixels)
+            .ok()?;
+        Some(PreviewBitmap {
+            bitmap,
+            width: w,
+            height: h,
+        })
     }
 }
 
@@ -808,7 +1304,7 @@ fn show_dark_tray_menu(hwnd: HWND, state_cell: &RefCell<TraySharedState>) -> Opt
     }
     let dpi = dpi_at_point(pt);
 
-    let (has_ui, paused, muted, has_playlists, labels) = {
+    let (has_ui, paused, muted, has_playlists, labels, menu_state) = {
         let st = state_cell.borrow();
         (
             st.has_ui,
@@ -816,22 +1312,56 @@ fn show_dark_tray_menu(hwnd: HWND, state_cell: &RefCell<TraySharedState>) -> Opt
             st.muted,
             st.has_playlists,
             st.labels.clone(),
+            st.menu.clone(),
         )
     };
-    let items = build_menu_items(has_ui, paused, muted, has_playlists, &labels);
-    let item_count = items.len();
+    let items = build_menu_items(has_ui, paused, muted, has_playlists, &labels, &menu_state);
+    let width = if has_ui {
+        MENU_WIDTH_RICH
+    } else {
+        MENU_WIDTH_PLAIN
+    };
+    // Decoded now and freed when the menu closes: nothing is kept while it is closed.
+    let preview = if has_ui && menu_state.title.is_some() {
+        menu_state.preview.as_deref().and_then(|path| {
+            decode_preview(
+                path,
+                scale_px(width - 2 * PREVIEW_PAD, dpi),
+                preview_box_height(width, dpi),
+            )
+        })
+    } else {
+        None
+    };
 
     let render_state = ActiveMenuRenderState {
         items,
         dpi,
+        width,
+        paused,
+        muted,
+        has_previous: !menu_state.recents.is_empty(),
+        preview,
+        button_row_pos: None,
+        button_row_rect: Cell::new(None),
         font_regular: OwnedFont::segoe_ui(scale_px(13, dpi), 400),
         font_bold: OwnedFont::segoe_ui(scale_px(13, dpi), 600),
+        font_icons: OwnedFont::with_face("Segoe MDL2 Assets", scale_px(16, dpi), 400),
+        font_chevron: OwnedFont::with_face("Segoe MDL2 Assets", scale_px(10, dpi), 400),
         brush_bg: OwnedBrush::solid(COLOR_MENU_BG),
         brush_hover: OwnedBrush::solid(COLOR_MENU_HOVER),
         brush_sep: OwnedBrush::solid(COLOR_MENU_SEP),
         pen_check: OwnedPen::solid(scale_px(1, dpi).max(1), COLOR_MENU_CHECK),
     };
     let bg_brush_raw = render_state.brush_bg.0;
+    let has_previous = render_state.has_previous;
+    // (index, id, kind) of every row; read once so no borrow is held while building the menu.
+    let rows: Vec<(usize, usize, ItemKind)> = render_state
+        .items
+        .iter()
+        .enumerate()
+        .map(|(i, item)| (i, item.id, item.kind))
+        .collect();
 
     // Install active menu state while `TrackPopupMenu` pumps `WM_MEASUREITEM` / `WM_DRAWITEM`.
     // Drop `RefMut` immediately before entering `TrackPopupMenu` so re-entrant `try_borrow()` succeeds.
@@ -844,31 +1374,72 @@ fn show_dark_tray_menu(hwnd: HWND, state_cell: &RefCell<TraySharedState>) -> Opt
         return None;
     };
     let menu = OwnedMenu(raw_menu);
+    let menu_info = MENUINFO {
+        cbSize: size_of::<MENUINFO>() as u32,
+        fMask: MIM_BACKGROUND | MIM_STYLE,
+        dwStyle: MNS_NOCHECK,
+        hbrBack: bg_brush_raw,
+        ..Default::default()
+    };
 
-    // SAFETY: All handles (`menu.0`, `bg_brush_raw`, `hwnd`) remain valid throughout `TrackPopupMenu`.
+    // SAFETY: All handles (`menu.0`, the submenu, `bg_brush_raw`, `hwnd`) remain valid throughout
+    // `TrackPopupMenu`. For `MF_OWNERDRAW`, Win32 stores `lpNewItem` verbatim as `itemData`
+    // without dereferencing it. A submenu appended with `MF_POPUP` belongs to `menu` and is
+    // destroyed with it; until then `OwnedMenu` owns it.
     let chosen = unsafe {
-        let mi = MENUINFO {
-            cbSize: size_of::<MENUINFO>() as u32,
-            fMask: MIM_BACKGROUND | MIM_STYLE,
-            dwStyle: MNS_NOCHECK,
-            hbrBack: bg_brush_raw,
-            ..Default::default()
-        };
-        let _ = SetMenuInfo(menu.0, &mi);
+        let _ = SetMenuInfo(menu.0, &menu_info);
 
-        for idx in 0..item_count {
-            let (id, is_sep) = {
-                let st = state_cell.borrow();
-                let item = &st.active_menu.as_ref().unwrap().items[idx];
-                (item.id, item.is_separator)
-            };
-            let flags = if is_sep {
-                MF_OWNERDRAW | MF_DISABLED | MF_GRAYED
-            } else {
-                MF_OWNERDRAW | MF_ENABLED
-            };
-            // For `MF_OWNERDRAW`, Win32 stores `lpNewItem` verbatim as `itemData` without dereferencing it.
-            let _ = AppendMenuW(menu.0, flags, id, PCWSTR::from_raw(idx as *const u16));
+        let mut position = 0u32;
+        let mut button_row_pos = None;
+        for &(idx, id, kind) in &rows {
+            let data = PCWSTR::from_raw(idx as *const u16);
+            match kind {
+                ItemKind::Recent => continue,
+                ItemKind::Submenu => {
+                    let Ok(raw_sub) = CreatePopupMenu() else {
+                        continue;
+                    };
+                    let sub = OwnedMenu(raw_sub);
+                    let _ = SetMenuInfo(sub.0, &menu_info);
+                    for &(sub_idx, sub_id, _) in
+                        rows.iter().filter(|(_, _, k)| *k == ItemKind::Recent)
+                    {
+                        let _ = AppendMenuW(
+                            sub.0,
+                            MF_OWNERDRAW | MF_ENABLED,
+                            sub_id,
+                            PCWSTR::from_raw(sub_idx as *const u16),
+                        );
+                    }
+                    if AppendMenuW(
+                        menu.0,
+                        MF_OWNERDRAW | MF_POPUP | MF_ENABLED,
+                        sub.0.0 as usize,
+                        data,
+                    )
+                    .is_ok()
+                    {
+                        // Now owned by `menu`.
+                        std::mem::forget(sub);
+                    } else {
+                        continue;
+                    }
+                }
+                ItemKind::Separator | ItemKind::Preview => {
+                    let _ = AppendMenuW(menu.0, MF_OWNERDRAW | MF_DISABLED | MF_GRAYED, id, data);
+                }
+                ItemKind::Buttons => {
+                    button_row_pos = Some(position);
+                    let _ = AppendMenuW(menu.0, MF_OWNERDRAW | MF_ENABLED, id, data);
+                }
+                ItemKind::Text => {
+                    let _ = AppendMenuW(menu.0, MF_OWNERDRAW | MF_ENABLED, id, data);
+                }
+            }
+            position += 1;
+        }
+        if let Some(active) = state_cell.borrow_mut().active_menu.as_mut() {
+            active.button_row_pos = button_row_pos;
         }
 
         // Per Microsoft Learn (Q135788), call `SetForegroundWindow` before `TrackPopupMenu`
@@ -887,20 +1458,46 @@ fn show_dark_tray_menu(hwnd: HWND, state_cell: &RefCell<TraySharedState>) -> Opt
         res
     };
 
-    // Release menu first so Windows no longer references `bg_brush_raw`, then drop GDI resources.
+    // Release menu first so Windows no longer references `bg_brush_raw`, then drop GDI resources
+    // and the preview bitmap.
     drop(menu);
-    state_cell.borrow_mut().active_menu = None;
+    let row_rect = state_cell
+        .borrow_mut()
+        .active_menu
+        .take()
+        .and_then(|active| active.button_row_rect.get());
 
-    match chosen.0 as usize {
-        CMD_OPEN_UI => Some(TrayCommand::OpenUi),
-        CMD_NEXT_WALLPAPER => Some(TrayCommand::NextWallpaper),
-        CMD_NEXT_PLAYLIST => Some(TrayCommand::NextPlaylist),
-        CMD_TOGGLE_PAUSE => Some(TrayCommand::TogglePause),
-        CMD_TOGGLE_MUTE => Some(TrayCommand::ToggleMute),
-        CMD_RELOAD => Some(TrayCommand::Reload),
-        CMD_EXIT => Some(TrayCommand::Exit),
-        _ => None,
+    let chosen = usize::try_from(chosen.0).unwrap_or(0);
+    if chosen == CMD_BUTTON_ROW {
+        let row = row_rect.map(|rc| Rect {
+            left: rc.left,
+            top: rc.top,
+            right: rc.right,
+            bottom: rc.bottom,
+        })?;
+        return click_points()
+            .into_iter()
+            .find_map(|p| tray_layout::button_at(row, ROW_BUTTONS, p.x, p.y))
+            .and_then(|i| row_button_command(i, has_previous));
     }
+    command_for_id(chosen)
+}
+
+/// Where the click that closed the menu was: the position of the last message the menu loop
+/// read, then the cursor now.
+fn click_points() -> [POINT; 2] {
+    // SAFETY: `GetMessagePos` has no preconditions; it packs signed 16-bit screen coordinates.
+    let packed = unsafe { GetMessagePos() };
+    let from_message = POINT {
+        x: i32::from((packed & 0xFFFF) as u16 as i16),
+        y: i32::from((packed >> 16) as u16 as i16),
+    };
+    let mut cursor = POINT::default();
+    // SAFETY: `GetCursorPos` writes the current screen cursor coordinates.
+    unsafe {
+        let _ = GetCursorPos(&mut cursor);
+    }
+    [from_message, cursor]
 }
 
 fn encode_wide(s: &str) -> Vec<u16> {
@@ -941,22 +1538,109 @@ mod tests {
         assert_eq!(tray.poll_commands(), [TrayCommand::OpenUi]);
     }
 
+    fn ids(items: &[TrayMenuItem]) -> Vec<(usize, ItemKind)> {
+        items.iter().map(|i| (i.id, i.kind)).collect()
+    }
+
     #[test]
-    fn dark_tray_menu_items_reflect_ui_pause_and_mute_state() {
-        let with_playlists = build_menu_items(true, false, false, true, &TrayLabels::default());
-        assert_eq!(with_playlists.len(), 9);
-        assert_eq!(with_playlists[5].id, CMD_NEXT_PLAYLIST);
-        let items = build_menu_items(true, true, true, false, &TrayLabels::default());
-        assert_eq!(items.len(), 8);
-        assert_eq!(items[0].id, CMD_OPEN_UI);
-        assert!(items[0].is_primary);
-        assert!(items[1].is_separator);
-        assert_eq!(items[2].id, CMD_TOGGLE_PAUSE);
-        assert!(items[2].checked);
-        assert_eq!(items[3].id, CMD_TOGGLE_MUTE);
-        assert!(items[3].checked);
-        assert_eq!(items[4].id, CMD_NEXT_WALLPAPER);
-        assert_eq!(items[7].id, CMD_EXIT);
+    fn the_ui_menu_has_preview_buttons_and_recents() {
+        let menu = TrayMenuState {
+            title: Some("Forest".into()),
+            preview: None,
+            recents: vec!["Ocean".into(), "City".into()],
+        };
+        let items = build_menu_items(true, true, true, true, &TrayLabels::default(), &menu);
+        assert_eq!(
+            ids(&items),
+            [
+                (0, ItemKind::Preview),
+                (CMD_BUTTON_ROW, ItemKind::Buttons),
+                (0, ItemKind::Separator),
+                (CMD_OPEN_UI, ItemKind::Text),
+                (0, ItemKind::Separator),
+                (CMD_NEXT_PLAYLIST, ItemKind::Text),
+                (0, ItemKind::Submenu),
+                (CMD_RECENT_BASE, ItemKind::Recent),
+                (CMD_RECENT_BASE + 1, ItemKind::Recent),
+                (CMD_RELOAD, ItemKind::Text),
+                (0, ItemKind::Separator),
+                (CMD_EXIT, ItemKind::Text),
+            ]
+        );
+        assert_eq!(items[0].label, encode_wide("Forest"));
+        assert!(items[3].is_primary);
+        assert_eq!(items[6].label, encode_wide("Recent Wallpapers"));
+        assert_eq!(items[8].label, encode_wide("City"));
+    }
+
+    #[test]
+    fn the_ui_menu_without_a_wallpaper_or_recents_stays_short() {
+        let items = build_menu_items(
+            true,
+            false,
+            false,
+            false,
+            &TrayLabels::default(),
+            &TrayMenuState::default(),
+        );
+        assert_eq!(
+            ids(&items),
+            [
+                (CMD_BUTTON_ROW, ItemKind::Buttons),
+                (0, ItemKind::Separator),
+                (CMD_OPEN_UI, ItemKind::Text),
+                (0, ItemKind::Separator),
+                (CMD_RELOAD, ItemKind::Text),
+                (0, ItemKind::Separator),
+                (CMD_EXIT, ItemKind::Text),
+            ]
+        );
+    }
+
+    #[test]
+    fn worker_menus_keep_pause_and_mute_rows() {
+        let items = build_menu_items(
+            false,
+            true,
+            true,
+            true,
+            &TrayLabels::default(),
+            &TrayMenuState::default(),
+        );
+        assert_eq!(items.len(), 5);
+        assert_eq!(items[0].id, CMD_TOGGLE_PAUSE);
+        assert!(items[0].checked);
+        assert_eq!(items[0].label, encode_wide("Resume"));
+        assert_eq!(items[1].id, CMD_TOGGLE_MUTE);
+        assert!(items[1].checked);
+        assert_eq!(items[4].id, CMD_EXIT);
+    }
+
+    #[test]
+    fn menu_ids_and_buttons_map_to_commands() {
+        assert_eq!(
+            command_for_id(CMD_RECENT_BASE),
+            Some(TrayCommand::OpenRecent(0))
+        );
+        assert_eq!(
+            command_for_id(CMD_RECENT_BASE + MAX_RECENTS - 1),
+            Some(TrayCommand::OpenRecent(9))
+        );
+        assert_eq!(command_for_id(CMD_RECENT_BASE + MAX_RECENTS), None);
+        assert_eq!(command_for_id(CMD_BUTTON_ROW), None);
+        assert_eq!(command_for_id(0), None);
+        assert_eq!(
+            row_button_command(0, true),
+            Some(TrayCommand::PreviousWallpaper)
+        );
+        assert_eq!(row_button_command(0, false), None);
+        assert_eq!(row_button_command(1, false), Some(TrayCommand::TogglePause));
+        assert_eq!(
+            row_button_command(2, false),
+            Some(TrayCommand::NextWallpaper)
+        );
+        assert_eq!(row_button_command(3, false), Some(TrayCommand::ToggleMute));
+        assert_eq!(row_button_command(4, true), None);
     }
 
     #[test]
@@ -970,6 +1654,7 @@ mod tests {
         assert_eq!(defaults.next_wallpaper, "Next Wallpaper");
         assert_eq!(defaults.reload, "Reload");
         assert_eq!(defaults.exit, "Exit");
+        assert_eq!(defaults.recents, "Recent Wallpapers");
 
         let localized = TrayLabels {
             open_ui: "打开 frame-rust".to_string(),
@@ -981,13 +1666,20 @@ mod tests {
             next_playlist: "下一个播放列表".to_string(),
             reload: "重新加载".to_string(),
             exit: "退出".to_string(),
+            recents: "最近的壁纸".to_string(),
         };
-        let items = build_menu_items(true, false, false, false, &localized);
-        assert_eq!(items[0].label, encode_wide("打开 frame-rust"));
-        assert_eq!(items[2].label, encode_wide("暂停"));
-        assert_eq!(items[3].label, encode_wide("静音"));
-        assert_eq!(items[4].label, encode_wide("下一张壁纸"));
-        assert_eq!(items[5].label, encode_wide("重新加载"));
-        assert_eq!(items[7].label, encode_wide("退出"));
+        let menu = TrayMenuState {
+            title: None,
+            preview: None,
+            recents: vec!["a".into()],
+        };
+        let items = build_menu_items(true, false, false, false, &localized, &menu);
+        assert_eq!(items[2].label, encode_wide("打开 frame-rust"));
+        assert_eq!(items[4].label, encode_wide("最近的壁纸"));
+        assert_eq!(items[6].label, encode_wide("重新加载"));
+        assert_eq!(items[8].label, encode_wide("退出"));
+        let worker = build_menu_items(false, false, false, false, &localized, &menu);
+        assert_eq!(worker[0].label, encode_wide("暂停"));
+        assert_eq!(worker[1].label, encode_wide("静音"));
     }
 }
