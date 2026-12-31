@@ -6393,6 +6393,12 @@
       });
     }
 
+    // The entries of an open list are part of the page and take its keys. The app's own shortcuts
+    // (Space pauses the wallpaper, Escape closes the dialog) must not act on them too.
+    window.addEventListener("keydown", (e) => {
+      if (e.target instanceof HTMLOptionElement) e.stopPropagation();
+    }, true);
+
     window.addEventListener("keydown", (e) => {
       const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
       const typing = tag === "input" || tag === "textarea" || tag === "select";
