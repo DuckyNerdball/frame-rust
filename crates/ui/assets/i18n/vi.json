@@ -837,6 +837,7 @@
   "linux.settings.startWindows": "Khởi động khi đăng nhập",
   "linux.ob.startWindows": "Khởi động khi đăng nhập",
   "linux.settings.pauseBatterySaver": "Tạm dừng khi ở chế độ tiết kiệm pin",
+  "linux.settings.pauseFocusDesc": "Chỉ phát khi không có cửa sổ nào đang được dùng, ví dụ trên một không gian làm việc trống. Ứng dụng có quy tắc \"Giữ chạy tiếp\" sẽ không làm tạm dừng.",
   "linux.ob.pauseBatterySaver": "Tạm dừng khi ở chế độ tiết kiệm pin",
   "linux.settings.appRulePlaceholder": "vd: firefox, obs, vlc",
   "linux.settings.quickChrome": "chrome · Tiếp tục chạy",

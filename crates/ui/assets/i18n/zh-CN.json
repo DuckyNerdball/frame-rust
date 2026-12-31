@@ -752,6 +752,7 @@
   "linux.settings.startWindows": "登录时启动",
   "linux.ob.startWindows": "登录时启动",
   "linux.settings.pauseBatterySaver": "使用节能模式时暂停",
+  "linux.settings.pauseFocusDesc": "仅当没有窗口在使用时播放，例如在空的工作区。设为“保持运行”规则的应用不会使其暂停。",
   "linux.ob.pauseBatterySaver": "使用节能模式时暂停",
   "linux.settings.appRulePlaceholder": "例如 firefox、obs、vlc",
   "linux.settings.quickChrome": "chrome · 保持运行",

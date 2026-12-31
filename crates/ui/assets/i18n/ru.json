@@ -329,6 +329,7 @@
   "linux.ob.startWindows": "Запускать при входе в систему",
   "linux.settings.appRulePlaceholder": "например, firefox, obs, vlc",
   "linux.settings.pauseBatterySaver": "Пауза в режиме энергосбережения",
+  "linux.settings.pauseFocusDesc": "Обои двигаются, только когда ни одно окно не используется, например на пустом рабочем пространстве. Приложение с правилом «Не останавливать» паузу не вызывает.",
   "linux.settings.quickChrome": "chrome · Не останавливать",
   "linux.settings.quickDiscord": "discord · Не останавливать",
   "linux.settings.quickObs": "obs · Пауза",

@@ -328,6 +328,7 @@
   "linux.ob.startWindows": "Démarrer à l’ouverture de session",
   "linux.settings.appRulePlaceholder": "ex. : firefox, obs, vlc",
   "linux.settings.pauseBatterySaver": "Pause en mode économie d’énergie",
+  "linux.settings.pauseFocusDesc": "Lecture uniquement quand aucune fenêtre n’est utilisée, par exemple sur un espace de travail vide. Une application avec la règle « Laisser en marche » ne provoque pas de pause.",
   "linux.settings.quickChrome": "chrome · Laisser en marche",
   "linux.settings.quickDiscord": "discord · Laisser en marche",
   "linux.settings.quickObs": "obs · Mettre en pause",

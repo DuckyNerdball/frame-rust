@@ -655,52 +655,38 @@ impl DesktopHost {
     /// Re-evaluates the pause states and the app-rule mute from the cached signals.
     fn refresh_pause_states(&mut self) {
         let (shell, workspace_aware) = self.window_state();
+        let policy = &self.config.pause_policy;
         let app = shell
             .as_ref()
             .and_then(|s| s.focus.as_ref())
-            .map(|focus| focus.app.clone());
-        let rules = &self.config.pause_policy.app_rules;
-        let foreground_exe = app.filter(|_| !rules.is_empty()).and_then(|app| {
-            if self.foreground_names.as_ref().map(|(last, _)| last) != Some(&app) {
-                self.foreground_names = Some((app.clone(), signals::app_names(&app)));
-            }
-            let (_, names) = self.foreground_names.as_ref()?;
-            signals::match_exe_name(names, rules)
-        });
-        // A manager worker can target a single output, but AllMonitors policy still
-        // depends on coverage and foreground overrides from the other outputs.
-        let all_monitors;
-        let signal_monitors = if workspace_aware {
-            all_monitors = monitors_from_state(&self.state);
-            &all_monitors
-        } else {
-            &self.monitors_cache
+            .map(|focus| &focus.app)
+            .filter(|_| policy.pause_on_focus || !policy.app_rules.is_empty());
+        if let Some(app) = app
+            && self.foreground_names.as_ref().map(|(last, _)| last) != Some(app)
+        {
+            self.foreground_names = Some((app.clone(), signals::app_names(app)));
+        }
+        let names = match &self.foreground_names {
+            Some((_, names)) if app.is_some() => names.as_slice(),
+            _ => &[],
         };
+        // A worker can draw on a single display, but what pauses all of them together, mutes the
+        // wallpaper or has the focus may be on another one.
+        let all_monitors = monitors_from_state(&self.state);
         let signals = signals::pause_signals(
-            signal_monitors,
+            &all_monitors,
             shell.as_ref(),
             self.system.state(),
-            foreground_exe,
+            names,
+            &policy.app_rules,
         );
         let fullscreen = if workspace_aware {
-            shell.as_ref().map_or_else(Vec::new, |state| {
-                signals::fullscreen_monitors(signal_monitors, state)
-            })
+            signals.fullscreen_monitors.clone()
         } else {
             Vec::new()
         };
-        let policy = &self.config.pause_policy;
         self.app_rule_mute = evaluate_app_rule_mute(&signals, policy);
-        // Windows on outputs that this worker does not draw on count as well.
-        self.window_mute = (policy.mute_on_fullscreen || policy.mute_on_maximized) && {
-            let everywhere = signals::pause_signals(
-                &monitors_from_state(&self.state),
-                shell.as_ref(),
-                self.system.state(),
-                signals.foreground_exe.clone(),
-            );
-            evaluate_window_mute(&everywhere, policy)
-        };
+        self.window_mute = evaluate_window_mute(&signals, policy);
         let mut evaluated: HashMap<_, _> = evaluate_pause_states_with_fullscreen(
             &self.monitors_cache,
             &signals,

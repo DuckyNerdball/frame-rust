@@ -100,6 +100,7 @@
     "ob.startWindows": "Start at login",
     "settings.pauseBatterySaver": "Pause in power saver mode",
     "ob.pauseBatterySaver": "Pause in power saver mode",
+    "settings.pauseFocusDesc": "Plays only while no window is in use, for example on an empty workspace. An app with a \"Keep Running\" rule does not pause it.",
     "settings.appRulePlaceholder": "e.g. firefox, obs, vlc",
     "settings.quickChrome": "chrome · Keep Running",
     "settings.quickObs": "obs · Pause",
@@ -129,6 +130,10 @@
     for (const el of document.querySelectorAll("[data-linux-only]")) el.hidden = false;
     for (const el of document.querySelectorAll("[data-windows-only]")) el.hidden = true;
     document.getElementById("set-smooth-transition").closest(".win-setting-card").hidden = !plasma;
+    // Plasma does not tell the wallpaper about windows.
+    for (const id of ["set-pause-focus", "set-pause-all"]) {
+      document.getElementById(id).closest(".win-setting-card").hidden = plasma;
+    }
     // Spanning one wallpaper across monitors is not supported on Linux yet.
     for (const el of document.querySelectorAll('[data-display-mode="span"]')) el.hidden = true;
     const cmd = document.querySelector(".yt-cmd-chip");

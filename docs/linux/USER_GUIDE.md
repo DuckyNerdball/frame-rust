@@ -365,12 +365,23 @@ A paused wallpaper uses much less power. Change these in **Settings**, **Playbac
 |---|---|
 | Pause on fullscreen application (only that display) | On |
 | Pause on maximized window (only that display) | On |
+| Pause while an app is in use (every display) | Off |
+| Pause all displays together | Off |
 | Pause in power saver mode (only while on battery) | On |
 | Pause on battery power | Off |
 | Free GPU memory when paused | Off |
 
 It also pauses when the screen is locked. A window counts as maximized only when it is maximized
 both across and up and down.
+
+**Pause while an app is in use** lets the wallpaper play only while no window has the focus, for
+example on an empty workspace. On Hyprland, and on GNOME without desktop icons, a window keeps the
+focus when you click the wallpaper next to it. The window of frame-rust and programs with a **Keep
+Running** rule do not pause the wallpaper. With **Pause all displays together**, a fullscreen or
+maximized window on one display pauses the others too.
+
+KDE Plasma does not tell frame-rust about windows. The rules about windows and programs do nothing
+there, and the settings leave these two out.
 
 **Application rules** act while a program is in front: **Pause**, **Keep Running** or **Mute
 Audio**. Type the program name without `.exe`, for example `firefox`, `obs` or `vlc`.

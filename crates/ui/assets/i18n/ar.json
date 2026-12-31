@@ -854,6 +854,7 @@
   "linux.settings.startWindows": "التشغيل عند تسجيل الدخول",
   "linux.ob.startWindows": "التشغيل عند تسجيل الدخول",
   "linux.settings.pauseBatterySaver": "الإيقاف المؤقت في وضع توفير الطاقة",
+  "linux.settings.pauseFocusDesc": "تعمل فقط عندما لا تكون أي نافذة قيد الاستخدام، مثلًا على مساحة عمل فارغة. التطبيق الذي له قاعدة «استمرار التشغيل» لا يوقفها.",
   "linux.ob.pauseBatterySaver": "الإيقاف المؤقت في وضع توفير الطاقة",
   "linux.settings.appRulePlaceholder": "مثال: firefox، obs، vlc",
   "linux.settings.quickChrome": "chrome · متابعة التشغيل",

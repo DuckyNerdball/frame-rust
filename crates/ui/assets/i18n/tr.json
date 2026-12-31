@@ -808,6 +808,7 @@
   "linux.settings.startWindows": "Oturum açılışında başlat",
   "linux.ob.startWindows": "Oturum açılışında başlat",
   "linux.settings.pauseBatterySaver": "Güç tasarrufu modunda duraklat",
+  "linux.settings.pauseFocusDesc": "Yalnızca hiçbir pencere kullanılmıyorken oynar, örneğin boş bir çalışma alanında. \"Çalışmaya Devam Et\" kuralı olan bir uygulama duraklatmaz.",
   "linux.ob.pauseBatterySaver": "Güç tasarrufu modunda duraklat",
   "linux.settings.appRulePlaceholder": "örn. firefox, obs, vlc",
   "linux.settings.quickChrome": "chrome · Çalışmaya devam et",

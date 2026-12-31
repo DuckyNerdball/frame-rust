@@ -185,6 +185,8 @@ Use synthetic or locally owned interactive wallpapers for these manual checks.
 | Check | Expected |
 | --- | --- |
 | Maximize, fullscreen, minimize, Show Desktop | Pauses only for maximized or fullscreen, on that display |
+| **Pause while an app is in use**: a small window, a dialog of it, an empty workspace, the app's own window (not on KDE Plasma) | Pauses for the first two on every display, plays for the others |
+| **Pause all displays together**, two displays: maximize a window on either (GNOME and Hyprland), or make it fullscreen | Both pause |
 | Lock and unlock; suspend and resume | Pauses and comes back |
 | **Pause** and **Resume** in the app or the tray (KDE Plasma, and Hyprland or another layer-shell desktop); plug in a display while paused | The last picture stays, on the new display too, without sound; the wallpaper goes on from there |
 | Power saver on battery; pause on battery | Follows the settings |

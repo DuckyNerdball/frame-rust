@@ -8,8 +8,10 @@
 #   headless-gnome.sh run NAME -- python3 linux/scripts/check-window-state.py
 #
 # Needs python3-gi and GTK 4. Prints one line per check and exits non-zero if any fails.
-# `check-window-state.py --window APP_ID TITLE` opens one client window (used by the check).
+# `check-window-state.py --window APP_ID TITLE` opens one client window (used by the check), which
+# opens and closes a dialog on SIGUSR1.
 import os
+import signal
 import subprocess
 import sys
 import gi
@@ -18,6 +20,16 @@ if len(sys.argv) == 4 and sys.argv[1] == "--window":
     gi.require_version("Gtk", "4.0")
     from gi.repository import Gtk
 
+    dialogs = []
+
+    def toggle_dialog(*_):
+        if dialogs:
+            dialogs.pop().close()
+        else:
+            dialogs.append(Gtk.Window(title="dialog", modal=True,
+                                      transient_for=app.get_windows()[0]))
+            dialogs[0].present()
+
     def activate(app):
         window = Gtk.ApplicationWindow(application=app, title=sys.argv[3])
         window.set_default_size(600, 400)
@@ -25,6 +37,7 @@ if len(sys.argv) == 4 and sys.argv[1] == "--window":
 
     app = Gtk.Application(application_id=sys.argv[2])
     app.connect("activate", activate)
+    signal.signal(signal.SIGUSR1, toggle_dialog)
     sys.exit(app.run([]))
 
 gi.require_version("Gio", "2.0")
@@ -101,6 +114,10 @@ try:
     pump(4.0)
     window("client", "activate")
     check("normal windows do not pause", lambda *s: not paused(*s))
+    clients[0].send_signal(signal.SIGUSR1)
+    check("a dialog leaves its application in use", lambda locked, m, f: f[4] == clients[0].pid)
+    clients[0].send_signal(signal.SIGUSR1)
+    pump(0.5)
     window("client", "maximize")
     check("maximized pauses", lambda locked, m, f: m and m[0][2] and f[2] and not f[3])
     helper("ShowDesktop")

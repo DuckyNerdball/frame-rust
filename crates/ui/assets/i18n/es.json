@@ -871,6 +871,7 @@
   "linux.settings.startWindows": "Iniciar al iniciar sesión",
   "linux.ob.startWindows": "Iniciar al iniciar sesión",
   "linux.settings.pauseBatterySaver": "Pausar en modo de ahorro de energía",
+  "linux.settings.pauseFocusDesc": "Solo se reproduce cuando no se usa ninguna ventana, por ejemplo en un área de trabajo vacía. Una aplicación con la regla «Mantener en ejecución» no lo pausa.",
   "linux.ob.pauseBatterySaver": "Pausar en modo de ahorro de energía",
   "linux.settings.appRulePlaceholder": "p. ej. firefox, obs, vlc",
   "linux.settings.quickChrome": "chrome · Seguir en marcha",
