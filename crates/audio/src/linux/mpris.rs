@@ -838,6 +838,7 @@ fn send_command(conn: &Connection, player: &mut Player, cmd: MediaTransportComma
         MediaTransportCommand::Next => "Next",
         // Windows-only SMTC repeat/seek commands; Linux MPRIS support can follow separately.
         MediaTransportCommand::SetRepeat(_)
+        | MediaTransportCommand::CycleVlcRepeat
         | MediaTransportCommand::ToggleShuffle
         | MediaTransportCommand::SeekToStart => return,
     };

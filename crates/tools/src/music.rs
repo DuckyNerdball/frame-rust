@@ -1053,9 +1053,14 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
                         }
                         MusicControlButton::Repeat => {
                             let snap = switch_grace.delivered_or(smtc_monitor.latest());
-                            let enabled = repeat.toggle(&snap, Instant::now());
-                            bundle.renderer.set_repeat_enabled(enabled);
-                            smtc_monitor.send_transport(MediaTransportCommand::SetRepeat(enabled));
+                            if snap.is_vlc_fallback() {
+                                smtc_monitor.send_transport(MediaTransportCommand::CycleVlcRepeat);
+                            } else {
+                                let enabled = repeat.toggle(&snap, Instant::now());
+                                bundle.renderer.set_repeat_enabled(enabled);
+                                smtc_monitor
+                                    .send_transport(MediaTransportCommand::SetRepeat(enabled));
+                            }
                         }
                     }
                 }
