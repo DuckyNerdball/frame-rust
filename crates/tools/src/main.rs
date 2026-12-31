@@ -1795,6 +1795,10 @@ fn run_media_with_builtin_webview(
         };
         let view =
             frame_web::MediaWallpaperView::build_for_window(win, cfg).map_err(|e| e.to_string())?;
+        #[cfg(windows)]
+        if let Some(browser) = view.browser_process() {
+            frame_audio::set_own_browser(browser);
+        }
         views.insert(win.monitor().device_name.clone(), view);
     }
 

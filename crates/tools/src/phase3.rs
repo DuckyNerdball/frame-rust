@@ -449,7 +449,11 @@ fn build_view(
     cfg: WebWallpaperConfig,
     _interactive: bool,
 ) -> frame_web::error::Result<WebWallpaperView> {
-    WebWallpaperView::build_for_window(win, cfg)
+    let view = WebWallpaperView::build_for_window(win, cfg)?;
+    if let Some(browser) = view.browser_process() {
+        frame_audio::set_own_browser(browser);
+    }
+    Ok(view)
 }
 
 /// Creates the web view for the monitor of `win`: a window of its own, since a Wayland surface

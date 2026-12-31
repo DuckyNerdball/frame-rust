@@ -461,6 +461,12 @@ fn read_exact_or_eof(file: &mut File, buf: &mut [u8]) -> std::io::Result<usize> 
 
 #[cfg(windows)]
 impl MediaWallpaperView {
+    /// The browser process that this view belongs to and that plays its sound.
+    #[must_use]
+    pub fn browser_process(&self) -> Option<u32> {
+        crate::host::browser_process_of(&self.webview)
+    }
+
     /// Attaches a zero-DLL hardware-accelerated WebView2 media player to `parent_window`.
     pub fn build_for_window<W: HasWindowHandle>(
         parent_window: &W,

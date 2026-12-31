@@ -2262,7 +2262,7 @@ impl UiApp {
             UiRequest::StopWallpaper => {
                 self.drop_trial();
                 self.supervisor.stop();
-                self.supervisor.restore_static_wallpapers_blocking();
+                self.supervisor.restore_static_wallpapers();
                 // Remembered, or the next start would bring the wallpaper back.
                 self.settings.wallpapers_stopped = true;
                 self.save_settings();

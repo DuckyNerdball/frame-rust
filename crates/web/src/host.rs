@@ -161,8 +161,23 @@ const WEB_WALLPAPER_BROWSER_ARGS: &str = "\
 --disable-renderer-backgrounding \
 --disable-backgrounding-occluded-windows";
 
+/// The browser process behind a view. Views of several programs can share one.
+#[cfg(windows)]
+pub(crate) fn browser_process_of(view: &WebView) -> Option<u32> {
+    let mut process = 0;
+    // SAFETY: `process` is writable for the call on this thread's live view.
+    unsafe { view.webview().BrowserProcessId(&mut process) }.ok()?;
+    (process != 0).then_some(process)
+}
+
 #[cfg(windows)]
 impl WebWallpaperView {
+    /// The browser process that this view belongs to and that plays its sound.
+    #[must_use]
+    pub fn browser_process(&self) -> Option<u32> {
+        crate::host::browser_process_of(&self.webview)
+    }
+
     /// Builds and attaches a child WebView2 instance to `parent_window` (e.g. `WallpaperWindow`).
     pub fn build_for_window<W: HasWindowHandle>(
         parent_window: &W,

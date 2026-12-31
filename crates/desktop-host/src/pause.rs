@@ -565,6 +565,27 @@ pub fn sample_live_pause_signals(
     }
 }
 
+/// Where the window in front is, if it is an application's: not the desktop, a part of the shell or
+/// an overlay such as the one of the Snipping Tool, and not one that is hidden by now.
+#[cfg(windows)]
+#[must_use]
+pub fn application_in_front() -> Option<PixelRect> {
+    // SAFETY: `GetForegroundWindow` returns the current foreground HWND or null.
+    let front = unsafe { GetForegroundWindow() };
+    if front.0.is_null() || !is_on_screen(front) || is_window_cloaked(front) {
+        return None;
+    }
+    let mut class = [0u16; 128];
+    // SAFETY: `class` is valid writable UTF-16 memory.
+    let length = unsafe { GetClassNameW(front, &mut class) }.max(0) as usize;
+    // SAFETY: Read-only extended style query.
+    let style = unsafe { GetWindowLongPtrW(front, GWL_EXSTYLE) } as u32;
+    if is_shell_or_desktop_class_utf16(&class[..length]) || is_overlay_tool_style(style) {
+        return None;
+    }
+    query_window_dwm_bounds(front)
+}
+
 /// The window of the application the user works in, or `None` on the desktop.
 ///
 /// The taskbar, the Start menu and other parts of the shell take the focus for a moment without

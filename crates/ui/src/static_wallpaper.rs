@@ -161,9 +161,6 @@ enum SyncJob {
     },
     RestoreDesktop,
     RestoreLockscreen,
-    RestoreAll {
-        done: mpsc::Sender<()>,
-    },
 }
 
 /// Non-blocking background coordinator for static Windows desktop wallpaper & lock screen sync.
@@ -245,29 +242,14 @@ impl StaticWallpaperSyncer {
         let _ = self.tx.send(SyncJob::RestoreLockscreen);
     }
 
-    /// Cancels pending still captures and restores the original Windows desktop wallpaper and
-    /// lock screen image, blocking until the worker confirms (or a bounded fallback runs).
-    pub fn restore_original_blocking(&self) {
+    /// Brings back the original Windows desktop wallpaper and lock screen image, in the background.
+    /// Pictures still being made of the wallpaper are dropped, or one would replace them again.
+    pub fn schedule_restore_original(&self) {
         if let Ok(mut map) = self.latest_by_monitor.lock() {
             map.clear();
         }
-        self.next_gen.fetch_add(1, Ordering::AcqRel);
-        let (done_tx, done_rx) = mpsc::channel::<()>();
-        let sent = self.tx.send(SyncJob::RestoreAll { done: done_tx }).is_ok();
-        if sent && done_rx.recv_timeout(Duration::from_secs(45)).is_ok() {
-            return;
-        }
-        tracing::warn!(
-            "static wallpaper restore worker unavailable or timed out; restoring synchronously"
-        );
-        let _com = ComGuard::init_sta();
-        let backup_path = StaticWallpaperBackup::default_path();
-        if let Err(err) = restore_desktop_wallpaper(&backup_path) {
-            tracing::warn!("failed to restore original Windows desktop wallpaper: {err}");
-        }
-        if let Err(err) = restore_lockscreen_wallpaper(&backup_path) {
-            tracing::warn!("failed to restore original Windows lock screen: {err}");
-        }
+        self.schedule_restore_desktop();
+        self.schedule_restore_lockscreen();
     }
 }
 
@@ -334,7 +316,7 @@ impl Drop for CoTaskMemStr {
 }
 
 /// Whether `generation` is still the newest job for `monitor_key`. A key missing from the map
-/// (for example after [`StaticWallpaperSyncer::restore_original_blocking`] cleared it) means a
+/// (for example after [`StaticWallpaperSyncer::schedule_restore_original`] cleared it) means a
 /// newer restore superseded the job, so a queued or mid-capture apply must be skipped.
 fn is_latest_apply(
     latest_by_monitor: &Mutex<BTreeMap<String, u64>>,
@@ -422,15 +404,6 @@ fn worker_loop(rx: mpsc::Receiver<SyncJob>, latest_by_monitor: Arc<Mutex<BTreeMa
                 if let Err(err) = restore_lockscreen_wallpaper(&backup_path) {
                     tracing::warn!("failed to restore original Windows lock screen: {err}");
                 }
-            }
-            SyncJob::RestoreAll { done } => {
-                if let Err(err) = restore_desktop_wallpaper(&backup_path) {
-                    tracing::warn!("failed to restore original Windows desktop wallpaper: {err}");
-                }
-                if let Err(err) = restore_lockscreen_wallpaper(&backup_path) {
-                    tracing::warn!("failed to restore original Windows lock screen: {err}");
-                }
-                let _ = done.send(());
             }
         }
     }

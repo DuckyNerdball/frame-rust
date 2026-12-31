@@ -2,7 +2,7 @@
 //! RAII COM lifecycle management, near-zero idle CPU usage, and device-change recovery.
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -728,6 +728,30 @@ fn running_processes() -> Vec<(u32, u32, String)> {
     processes
 }
 
+/// The browser process that plays the sound of this worker's web pages, 0 without one.
+static OWN_BROWSER: AtomicU32 = AtomicU32::new(0);
+
+/// Says which browser process plays the sound of this worker's pages. All workers share one, so it
+/// may have been started by an earlier worker that is gone (#367).
+pub fn set_own_browser(process: u32) {
+    OWN_BROWSER.store(process, Ordering::Release);
+}
+
+/// Whether `browser` is `pid` or one of the processes that started it.
+fn belongs_to(pid: u32, browser: u32, processes: &[(u32, u32, String)]) -> bool {
+    let mut at = pid;
+    for _ in 0..8 {
+        if browser != 0 && at == browser {
+            return true;
+        }
+        let Some(&(_, parent, _)) = processes.iter().find(|(id, _, _)| *id == at) else {
+            return false;
+        };
+        at = parent;
+    }
+    false
+}
+
 /// Whether one of the processes that started `pid` runs `name`. A web wallpaper's sound comes from
 /// the WebView2 processes its worker started, not from the worker itself (#157).
 fn was_started_by(pid: u32, name: &str, processes: &[(u32, u32, String)]) -> bool {
@@ -835,8 +859,12 @@ fn poll_other_audio_sessions(
                 continue;
             }
         }
-        if !process_exe_name(pid).is_some_and(|exe| is_ignored_exe(&exe, ignored))
-            && !own_name.is_some_and(|name| was_started_by(pid, name, &running_processes()))
+        if process_exe_name(pid).is_some_and(|exe| is_ignored_exe(&exe, ignored)) {
+            continue;
+        }
+        let processes = running_processes();
+        if !belongs_to(pid, OWN_BROWSER.load(Ordering::Acquire), &processes)
+            && !own_name.is_some_and(|name| was_started_by(pid, name, &processes))
         {
             return Ok(true);
         }
@@ -870,6 +898,11 @@ mod tests {
         assert!(was_started_by(31, "Frame-Tools.exe", &processes));
         assert!(!was_started_by(40, "frame-tools.exe", &processes));
         assert!(!was_started_by(99, "frame-tools.exe", &processes));
+        // The worker that started the browser is gone, the next one still plays through it.
+        let left = &processes[2..];
+        assert!(!was_started_by(31, "frame-tools.exe", left));
+        assert!(belongs_to(31, 30, left) && belongs_to(30, 30, left));
+        assert!(!belongs_to(40, 30, left) && !belongs_to(31, 0, left));
         // The snapshot of this machine links a process to the one that started it.
         let me = std::process::id();
         let all = running_processes();

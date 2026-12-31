@@ -9,8 +9,9 @@ use frame_audio::{
 };
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::Globalization::{
-    GetLocaleInfoEx, LOCALE_S1159, LOCALE_S2359, LOCALE_SABBREVDAYNAME1, LOCALE_SABBREVMONTHNAME1,
-    LOCALE_SDAYNAME1, LOCALE_SMONTHNAME1, LOCALE_SNAME, LOCALE_SSHORTESTDAYNAME1,
+    GetLocaleInfoEx, LOCALE_RETURN_GENITIVE_NAMES, LOCALE_S1159, LOCALE_S2359,
+    LOCALE_SABBREVDAYNAME1, LOCALE_SABBREVMONTHNAME1, LOCALE_SDAYNAME1, LOCALE_SMONTHNAME1,
+    LOCALE_SNAME, LOCALE_SSHORTESTDAYNAME1,
 };
 use windows::Win32::NetworkManagement::IpHelper::{
     FreeMibTable, GetIfTable2, IF_TYPE_SOFTWARE_LOOPBACK, MIB_IF_TABLE2,
@@ -81,6 +82,12 @@ pub fn names(language: &str) -> Names {
     };
     for (i, slot) in names.months.iter_mut().enumerate() {
         fill(slot, LOCALE_SMONTHNAME1 + i as u32);
+    }
+    for (i, slot) in names.months_in_dates.iter_mut().enumerate() {
+        fill(
+            slot,
+            (LOCALE_SMONTHNAME1 + i as u32) | LOCALE_RETURN_GENITIVE_NAMES,
+        );
     }
     for (i, slot) in names.short_months.iter_mut().enumerate() {
         fill(slot, LOCALE_SABBREVMONTHNAME1 + i as u32);
@@ -602,6 +609,15 @@ mod tests {
             let names = names(language);
             assert_eq!(names.days[0].to_lowercase(), monday.to_lowercase());
             assert_eq!(names.months[11].to_lowercase(), december.to_lowercase());
+            let in_date = if language == "ru" {
+                "декабря"
+            } else {
+                december
+            };
+            assert_eq!(
+                names.months_in_dates[11].to_lowercase(),
+                in_date.to_lowercase()
+            );
         }
         for language in ["ar", "fa"] {
             assert!(!names(language).days[0].is_ascii(), "{language}");
