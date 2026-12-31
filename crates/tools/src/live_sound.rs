@@ -32,7 +32,6 @@ fn pass_on(lines: impl BufRead, sender: &Sender<WallpaperSound>) {
     for line in lines.split(b'\n').map_while(Result::ok) {
         match WorkerChange::parse_line(&line) {
             Some(WorkerChange::Sound(sound)) if sender.send(sound).is_err() => return,
-            #[cfg(target_os = "linux")]
             Some(WorkerChange::Pause(paused)) => {
                 frame_desktop_host::DesktopHost::set_manual_pause(paused);
             }
