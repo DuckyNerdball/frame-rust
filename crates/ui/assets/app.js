@@ -3639,15 +3639,19 @@
     renderPropertiesEditor(wp);
   }
 
+  /** A loose picture in a library folder plays as a video does. */
+  function isPicture(wp) {
+    return wp.wallpaperType === "Image" || wp.wallpaperType === "GIF";
+  }
+
+  function canAlign(wp) {
+    return isPicture(wp) || ["Scene", "Video", "Web", "Live2D", "Preset"].includes(wp.wallpaperType);
+  }
+
   function renderWallpaperDisplayControl(wp) {
     const card = document.getElementById("wp-display-card");
     if (card) {
-      const supportsDisplay =
-        wp.wallpaperType === "Scene" ||
-        wp.wallpaperType === "Video" ||
-        wp.wallpaperType === "Web" ||
-        wp.wallpaperType === "Live2D" ||
-        wp.wallpaperType === "Preset";
+      const supportsDisplay = canAlign(wp);
       card.hidden = !supportsDisplay;
       if (supportsDisplay) {
         const alignSel = document.getElementById("wp-alignment");
@@ -3665,7 +3669,7 @@
         updateSliderFill(speedInp);
         if (flipRow) flipRow.hidden = wp.wallpaperType === "Live2D";
         // Videos, pictures and scenes can be shown closer; web pages lay themselves out.
-        const canZoom = wp.wallpaperType === "Video" || wp.wallpaperType === "Scene";
+        const canZoom = wp.wallpaperType === "Video" || wp.wallpaperType === "Scene" || isPicture(wp);
         const zoom = canZoom && Number.isFinite(Number(wp.zoom)) ? Number(wp.zoom) : 1;
         const zoomRow = document.getElementById("wp-zoom-row");
         const zoomInp = document.getElementById("wp-zoom");
@@ -5963,8 +5967,7 @@
     wpAlignSel.addEventListener("change", () => {
       const wp = selectedWallpaper();
       if (!wp) return;
-      const aligned = ["Scene", "Video", "Web", "Live2D", "Preset"];
-      const others = chosenWallpapers(wp).filter((w) => w.key !== wp.key && aligned.includes(w.wallpaperType));
+      const others = chosenWallpapers(wp).filter((w) => w.key !== wp.key && canAlign(w));
       pushWallpaperDisplay(others.map((w) => w.path));
     });
     if (wpFlipXInp) wpFlipXInp.addEventListener("change", pushWallpaperDisplay);
