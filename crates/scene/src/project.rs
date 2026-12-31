@@ -143,12 +143,25 @@ pub struct WallpaperProject {
     /// Legacy top-level properties fallback (some older docs place `properties` at root).
     #[serde(default, deserialize_with = "crate::flex::hashmap_lenient")]
     pub properties: HashMap<String, ProjectProperty>,
+    /// Set for a page made for Lively Wallpaper.
+    #[serde(skip)]
+    pub lively: Option<crate::lively::LivelyPage>,
 }
 
 impl WallpaperProject {
-    /// Loads and parses `<dir>/project.json` (with JSONC comment/trailing-comma tolerance).
+    /// Whether `dir` says what it is: with a `project.json`, or as a wallpaper made for Lively.
+    #[must_use]
+    pub fn is_in(dir: &Path) -> bool {
+        dir.join("project.json").is_file() || dir.join(crate::lively::INFO_FILE).is_file()
+    }
+
+    /// Loads and parses `<dir>/project.json` (with JSONC comment/trailing-comma tolerance), or
+    /// `LivelyInfo.json` where there is only that.
     pub fn load_from_dir(dir: &Path) -> Result<Self> {
         let path = dir.join("project.json");
+        if !path.is_file() && dir.join(crate::lively::INFO_FILE).is_file() {
+            return crate::lively::load(dir);
+        }
         let content =
             crate::read_text_file(&path, crate::MAX_MANIFEST_BYTES).map_err(|source| {
                 ProjectError::Io {
@@ -308,7 +321,7 @@ pub struct ProjectGeneral {
 }
 
 /// One user property definition inside `project.json`.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct ProjectProperty {
     /// Display ordering integer.
     #[serde(default, deserialize_with = "crate::flex::i32_or_default")]
@@ -335,6 +348,9 @@ pub struct ProjectProperty {
     /// Optional numeric maximum (for `slider`).
     #[serde(default, deserialize_with = "crate::flex::opt_f64")]
     pub max: Option<f64>,
+    /// Step of a `slider`, where the wallpaper gives one (only those made for Lively).
+    #[serde(skip)]
+    pub step: Option<f64>,
     /// Optional combo dropdown options.
     #[serde(default, deserialize_with = "crate::flex::vec_lenient")]
     pub options: Vec<ComboOption>,

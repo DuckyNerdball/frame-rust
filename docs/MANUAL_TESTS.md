@@ -537,3 +537,7 @@ Needs two displays of the same aspect ratio.
 
 - [ ] Right-click the tray icon at 100, 125 and 150 % scaling: the panel stands beside the taskbar, its picture is what the wallpaper shows, each button and page works, arrow keys, Enter and Esc too. It closes on a click elsewhere.
 - [ ] Copy a picture in a browser, press Ctrl+V in the window: it is in the library. The same from Import, Paste Image. In the search box Ctrl+V still pastes text.
+
+## Lively wallpapers
+
+- [ ] Drop a Lively `.zip` (Fluids from `rocksdanister/WebGL-Fluid-Simulation`) on the window and apply it: its settings are in the panel, a change shows on the desktop, it follows music and the cursor.

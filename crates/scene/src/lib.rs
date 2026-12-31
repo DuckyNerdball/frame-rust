@@ -9,6 +9,7 @@ pub mod library;
 #[cfg(target_os = "linux")]
 pub mod linux_paths;
 pub mod live;
+pub mod lively;
 pub mod material;
 pub mod music;
 pub mod particle;

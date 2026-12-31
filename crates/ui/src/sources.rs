@@ -45,7 +45,8 @@ const USER_AGENT: &str = concat!(
     " (https://github.com/aliumutidiz/frame-rust)"
 );
 const MAX_JSON_BYTES: usize = 8 * 1024 * 1024;
-const MAX_WALLPAPER_DOWNLOAD_BYTES: usize = 150 * 1024 * 1024;
+/// Long 4K videos are a few hundred MB; they go straight to the disk.
+const MAX_WALLPAPER_DOWNLOAD_BYTES: usize = 500 * 1024 * 1024;
 
 /// Query parameters for browsing a keyless external wallpaper provider.
 #[derive(Debug, Clone, Deserialize, Serialize)]

@@ -3019,7 +3019,11 @@ impl UiApp {
                             .and_then(|n| n.to_str())
                             .unwrap_or("")
                             .to_ascii_lowercase();
-                        if fname == "project.json" || fname == "scene.json" || ext == "pkg" {
+                        if matches!(
+                            fname.as_str(),
+                            "project.json" | "livelyinfo.json" | "scene.json"
+                        ) || ext == "pkg"
+                        {
                             chosen
                                 .parent()
                                 .map(std::path::Path::to_path_buf)
@@ -3930,6 +3934,7 @@ impl UiApp {
                             .is_some_and(|n| {
                                 n.eq_ignore_ascii_case("project.json")
                                     || n.eq_ignore_ascii_case("scene.json")
+                                    || n.eq_ignore_ascii_case(frame_scene::lively::INFO_FILE)
                                     || chosen
                                         .extension()
                                         .is_some_and(|e| e.eq_ignore_ascii_case("pkg"))
@@ -4832,8 +4837,10 @@ fn is_importable_file(path: &std::path::Path) -> bool {
     };
     let name = lower(path.file_name());
     let ext = lower(path.extension());
-    matches!(name.as_str(), "project.json" | "scene.json")
-        || name.ends_with(".model3.json")
+    matches!(
+        name.as_str(),
+        "project.json" | "livelyinfo.json" | "scene.json"
+    ) || name.ends_with(".model3.json")
         || frame_scene::VIDEO_EXTENSIONS.contains(&ext.as_str())
         || matches!(
             ext.as_str(),
