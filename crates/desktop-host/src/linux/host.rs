@@ -15,8 +15,8 @@
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::os::fd::BorrowedFd;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -215,14 +215,13 @@ impl DesktopHost {
         &self.target
     }
 
-    /// Requests a manual pause or resume for this Plasma worker.
+    /// Requests a manual pause or resume for this worker.
     pub fn set_manual_pause(paused: bool) {
         MANUAL_PAUSE.store(paused, Ordering::Relaxed);
     }
 
     fn manual_pause_pending(&self) -> bool {
-        self.backend.kind() == BackendKind::Plasma
-            && MANUAL_PAUSE.load(Ordering::Relaxed) != self.manual_pause
+        MANUAL_PAUSE.load(Ordering::Relaxed) != self.manual_pause
     }
 
     /// Returns the last evaluated per-monitor pause states.
@@ -710,8 +709,7 @@ impl DesktopHost {
         )
         .into_iter()
         .collect();
-        self.manual_pause =
-            self.backend.kind() == BackendKind::Plasma && MANUAL_PAUSE.load(Ordering::Relaxed);
+        self.manual_pause = MANUAL_PAUSE.load(Ordering::Relaxed);
         if self.manual_pause {
             for reason in evaluated.values_mut() {
                 *reason = PauseReason::Manual;
@@ -774,6 +772,17 @@ impl DesktopHost {
     #[must_use]
     pub fn is_plasma_session() -> bool {
         super::backend::is_plasma(session_desktop().as_deref())
+    }
+
+    /// Whether a paused wallpaper has to keep its surface to stay on screen: there is nothing of
+    /// its own behind it on Plasma and on layer-shell desktops such as Hyprland. Looked up once.
+    #[must_use]
+    pub fn paused_wallpaper_needs_surface() -> bool {
+        static NEEDED: OnceLock<bool> = OnceLock::new();
+        *NEEDED.get_or_init(|| {
+            Self::is_plasma_session()
+                || wayland::connect().is_ok_and(|(_conn, _queue, state)| state.has_layer_shell())
+        })
     }
 }
 
