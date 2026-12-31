@@ -1340,6 +1340,9 @@ impl UiApp {
             };
             if last_workshop_watch.elapsed() >= watch_interval {
                 last_workshop_watch = Instant::now();
+                let we_assets = self.settings.we_assets_override.as_deref();
+                self.watcher
+                    .attach_if_missing(|| detect_workshop_dir(we_assets));
                 let newly_sub = self.watcher.poll_newly_subscribed();
                 if !newly_sub.is_empty() && self.session.is_some() {
                     let id = newly_sub[0].clone();
