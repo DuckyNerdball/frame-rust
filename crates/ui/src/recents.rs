@@ -3,8 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
-use frame_desktop_host::MAX_RECENTS;
 use frame_scene::normalize_wallpaper_key;
+
+/// Most wallpapers the panel lists.
+pub(crate) const MAX_RECENTS: usize = 10;
 
 /// The list and the file it is saved to.
 pub(crate) struct Recents {

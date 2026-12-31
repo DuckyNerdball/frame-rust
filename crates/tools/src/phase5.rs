@@ -215,8 +215,6 @@ pub(crate) fn cmd_run_app(args: &[String]) -> Result<(), String> {
             for cmd in t.poll_commands() {
                 match cmd {
                     TrayCommand::OpenUi
-                    | TrayCommand::PreviousWallpaper
-                    | TrayCommand::OpenRecent(_)
                     | TrayCommand::NextWallpaper
                     | TrayCommand::NextPlaylist => {}
                     TrayCommand::TogglePause => {

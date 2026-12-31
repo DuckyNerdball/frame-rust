@@ -37,6 +37,8 @@ pub mod static_wallpaper;
 #[cfg(any(windows, target_os = "linux"))]
 #[cfg(any(windows, target_os = "linux"))]
 pub mod supervisor;
+#[cfg(windows)]
+mod tray_panel;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod trial;
 #[cfg(windows)]

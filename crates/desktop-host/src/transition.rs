@@ -101,6 +101,15 @@ pub fn small_wallpaper_pictures(side: u32) -> Vec<WindowPicture> {
         .collect()
 }
 
+/// As [`small_wallpaper_pictures`], of the wallpapers that the worker `pid` draws.
+#[must_use]
+pub fn small_pictures_of(pid: u32, side: u32) -> Vec<WindowPicture> {
+    wallpaper_windows(Some(pid))
+        .into_iter()
+        .filter_map(|(hwnd, monitor)| capture(hwnd, monitor, side.max(1)))
+        .collect()
+}
+
 /// The windows that show wallpapers now, in any order that stays the same.
 #[must_use]
 pub fn wallpaper_window_ids() -> Vec<isize> {

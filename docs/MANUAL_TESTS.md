@@ -535,5 +535,5 @@ Needs two displays of the same aspect ratio.
 
 ## Tray menu and pasting (#315, #350)
 
-- [ ] Right-click the tray icon at 100, 125 and 150 % scaling: the preview fits, each of the four buttons does what it shows, the recent wallpapers open.
+- [ ] Right-click the tray icon at 100, 125 and 150 % scaling: the panel stands beside the taskbar, its picture is what the wallpaper shows, each button and page works, arrow keys, Enter and Esc too. It closes on a click elsewhere.
 - [ ] Copy a picture in a browser, press Ctrl+V in the window: it is in the library. The same from Import, Paste Image. In the search box Ctrl+V still pastes text.

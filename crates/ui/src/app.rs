@@ -580,7 +580,7 @@ pub struct UiApp {
     previews: PreviewRegistry,
     supervisor: WallpaperSupervisor,
     tray: Option<SystemTrayIcon>,
-    /// Recents and preview of the tray menu.
+    /// The panel of the tray icon and the recent wallpapers it lists.
     #[cfg(windows)]
     tray_menu: tray_menu::TrayMenu,
     #[cfg(windows)]
@@ -744,7 +744,6 @@ fn tray_labels_for_language(language: &str) -> TrayLabels {
         next_playlist: tr_or(language, "tray.nextPlaylist", &defaults.next_playlist).to_string(),
         reload: tr_or(language, "tray.reload", &defaults.reload).to_string(),
         exit: tr_or(language, "tray.exit", &defaults.exit).to_string(),
-        recents: tr_or(language, "tray.recents", &defaults.recents).to_string(),
     }
 }
 
@@ -790,6 +789,10 @@ impl UiApp {
             tray_labels_for_language(&settings.language),
         )
         .ok();
+        #[cfg(windows)]
+        if let Some(tray) = &tray {
+            tray.set_has_panel(true);
+        }
         let ipc_inbox = Arc::new(Mutex::new(Vec::new()));
         let (workshop_tx, workshop_rx) = mpsc::channel();
         let (sound_tx, sound_rx) = mpsc::channel();
@@ -1065,6 +1068,8 @@ impl UiApp {
             for cmd in tray_cmds {
                 self.handle_tray(cmd);
             }
+            #[cfg(windows)]
+            self.tend_tray_panel();
             let hotkey_acts = self
                 .hotkeys
                 .as_mut()
@@ -1560,6 +1565,13 @@ impl UiApp {
                     timeout_ms
                 }
             };
+            // The numbers in the panel are fresh every second.
+            #[cfg(windows)]
+            let timeout_ms = if self.tray_menu.is_open() {
+                timeout_ms.min(250)
+            } else {
+                timeout_ms
+            };
             let wake_handle = self
                 .single_instance
                 .as_ref()
@@ -1999,7 +2011,7 @@ impl UiApp {
             tray.update_status(paused, muted, &tip);
         }
         #[cfg(windows)]
-        self.sync_tray_menu();
+        self.note_recent();
     }
 
     /// Saves the settings; the next [`Self::push_state_to_ui`] says so if that failed.
@@ -2155,13 +2167,6 @@ impl UiApp {
                 tracing::info!("exit chosen from the tray menu");
                 self.running = false;
             }
-            // Only the Windows menu has these.
-            #[cfg(windows)]
-            TrayCommand::PreviousWallpaper => self.open_recent(0),
-            #[cfg(windows)]
-            TrayCommand::OpenRecent(i) => self.open_recent(usize::from(i)),
-            #[cfg(not(windows))]
-            TrayCommand::PreviousWallpaper | TrayCommand::OpenRecent(_) => {}
         }
     }
 
