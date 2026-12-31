@@ -169,6 +169,7 @@ Use synthetic or locally owned interactive wallpapers for these manual checks.
 | **Hide the wallpapers that come with Wallpaper Engine** on and off, while one of them plays | They leave the library at once and come back; the one that plays goes on |
 | **Favorites from Steam** in Settings, with a public profile, a private one, a wrong link and no network | The favorites that are in the library are added and none is removed; otherwise a message says why |
 | **Filter Results**, **With Sound** | Wallpapers with sound of their own or added music; no video with an empty sound track |
+| **Filter Results**, **Resolution**, and sorting by **Size on disk** | Only the ticked groups stay; the largest wallpaper is first and each one shows its size; both are as left after a restart |
 
 ## Displays (use real monitors when you can)
 

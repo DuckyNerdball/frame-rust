@@ -347,6 +347,11 @@ pub enum UiRequest {
         /// Wallpaper folders and files.
         paths: Vec<String>,
     },
+    /// Find out how large wallpapers are, in pixels and on disk, for the library's filter and sort.
+    Measure {
+        /// Wallpaper folders and files.
+        paths: Vec<String>,
+    },
     /// Add the folders and screen playlists of Wallpaper Engine to the library (#224).
     ImportWallpaperEngine,
     /// Add the favorites of a Steam profile to the ones here.
@@ -2206,6 +2211,9 @@ mod tests {
         let sound: UiRequest =
             serde_json::from_str(r#"{"cmd":"findSound","paths":["C:\\wp\\123"]}"#).unwrap();
         assert!(matches!(sound, UiRequest::FindSound { paths } if paths == ["C:\\wp\\123"]));
+        let measure: UiRequest =
+            serde_json::from_str(r#"{"cmd":"measure","paths":["C:\\wp\\123"]}"#).unwrap();
+        assert!(matches!(measure, UiRequest::Measure { paths } if paths == ["C:\\wp\\123"]));
 
         let arrange: UiRequest = serde_json::from_str(r#"{"cmd":"openDisplaySettings"}"#).unwrap();
         assert!(matches!(arrange, UiRequest::OpenDisplaySettings));

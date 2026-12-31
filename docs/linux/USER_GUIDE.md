@@ -280,6 +280,13 @@ library, and so out of the rotation. One that is playing stays until you choose 
 added. A video whose sound track has nothing on it is left out; in WebM, MKV, AVI and WMV files
 every sound track counts.
 
+**Filter Results**, **Resolution** leaves only wallpapers in the groups you tick. Sizes in between
+count by their number of pixels, so 2570 x 1434 is in **1440p**. **Ultrawide** is twice as wide as
+high or wider, and **Portrait** is higher than wide. Web pages, programs and scenes in 3D fill any
+display, so they are under **No fixed resolution**.
+
+Sorting by **Size on disk** puts the largest wallpapers first and shows the size on each of them.
+
 ## Try on desktop
 
 To see a wallpaper on your desktop before keeping it, click it and press **Try on desktop** in
