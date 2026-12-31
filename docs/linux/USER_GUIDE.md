@@ -268,6 +268,11 @@ files for good. Wallpapers in a real Steam library are left to Steam: **Hide fro
 them and items from linked folders out of the list, and **Settings**, **Hidden wallpapers**,
 **Restore All** brings them back. The bin button in the panel does whichever of the three fits.
 
+**Settings**, **Favorites from Steam** adds the wallpapers in your library that you marked as
+favorites on Steam. Paste the link to your Steam profile, such as
+`https://steamcommunity.com/id/name`, and press **Import**. The profile has to be public; no sign-in
+is needed. Steam is asked when you press the button and at no other time. Your favorites here stay.
+
 **Settings**, **Hide the wallpapers that come with Wallpaper Engine** takes all of those out of the
 library, and so out of the rotation. One that is playing stays until you choose another.
 

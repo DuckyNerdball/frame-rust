@@ -77,6 +77,8 @@ use crate::youtube::{
 #[cfg(windows)]
 #[path = "app_displays.rs"]
 mod displays;
+#[path = "app_favorites.rs"]
+mod favorites;
 #[path = "app_browse.rs"]
 mod picker;
 #[cfg(windows)]
@@ -599,6 +601,7 @@ pub struct UiApp {
     workshop_rx: Receiver<WorkshopPageResult>,
     sound_tx: Sender<Vec<(String, bool)>>,
     sound_rx: Receiver<Vec<(String, bool)>>,
+    steam_import: Option<favorites::SteamImport>,
     external_tx: Sender<ExternalSourcePageResult>,
     external_rx: Receiver<ExternalSourcePageResult>,
     external_dl_prog_tx: Sender<ExternalDownloadProgress>,
@@ -853,6 +856,7 @@ impl UiApp {
             workshop_rx,
             sound_tx,
             sound_rx,
+            steam_import: None,
             external_tx,
             external_rx,
             external_dl_prog_tx,
@@ -1114,6 +1118,7 @@ impl UiApp {
                     session.push_sound(&found);
                 }
             }
+            self.tick_steam_import();
             while let Ok(ext_res) = self.external_rx.try_recv() {
                 if let Some(ref err) = ext_res.error {
                     tracing::warn!("external source `{}` failed: {err}", ext_res.source);
@@ -2068,6 +2073,7 @@ impl UiApp {
             we_installed: self.we_installed,
             is_portable_install: is_portable_install(),
             widgets_hint: self.points_out_widgets(),
+            importing_favorites: self.steam_import.is_some(),
             catalog: list_free_catalog(&installed_ids),
             update_info: self.latest_update.clone(),
             toast,
@@ -2891,6 +2897,7 @@ impl UiApp {
                 let toast = self.import_wallpaper_engine();
                 self.push_state_to_ui(Some(toast));
             }
+            UiRequest::ImportSteamFavorites { profile } => self.import_steam_favorites(&profile),
             UiRequest::RestoreHiddenWallpapers => {
                 let restored = self.settings.clear_hidden_wallpapers();
                 self.save_settings();
@@ -3185,6 +3192,7 @@ impl UiApp {
                 language,
                 we_assets_override,
                 youtube_proxy,
+                steam_profile,
                 extra_library_dirs,
             } => {
                 let before = self.settings.clone();
@@ -3360,6 +3368,9 @@ impl UiApp {
                         });
                     }
                     crate::youtube::set_proxy(&self.settings.youtube_proxy);
+                }
+                if let Some(Err(err)) = steam_profile.map(|link| self.set_steam_profile(&link)) {
+                    autostart_err = autostart_err.or(Some(err));
                 }
                 self.settings.we_assets_override = we_assets_override
                     .map(|s| s.trim().to_string())

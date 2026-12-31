@@ -34,6 +34,8 @@ pub mod sources;
 #[cfg(any(windows, target_os = "linux"))]
 #[cfg_attr(target_os = "linux", path = "linux/static_wallpaper.rs")]
 pub mod static_wallpaper;
+/// Which wallpapers are favorites on Steam.
+pub mod steam_favorites;
 #[cfg(any(windows, target_os = "linux"))]
 #[cfg(any(windows, target_os = "linux"))]
 pub mod supervisor;

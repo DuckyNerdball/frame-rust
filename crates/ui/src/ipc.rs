@@ -349,6 +349,11 @@ pub enum UiRequest {
     },
     /// Add the folders and screen playlists of Wallpaper Engine to the library (#224).
     ImportWallpaperEngine,
+    /// Add the favorites of a Steam profile to the ones here.
+    ImportSteamFavorites {
+        /// Link of the profile.
+        profile: String,
+    },
     /// Import one or more files or folders dropped onto the `frame-ui` window via Drag & Drop.
     ImportDroppedPaths {
         /// Absolute Windows paths dropped by the user.
@@ -484,6 +489,9 @@ pub enum UiRequest {
         /// Proxy YouTube is reached through, empty for none.
         #[serde(default)]
         youtube_proxy: Option<String>,
+        /// Link of the Steam profile to import favorites from, empty for none.
+        #[serde(default)]
+        steam_profile: Option<String>,
         /// Extra custom library directories.
         extra_library_dirs: Vec<String>,
     },
@@ -775,6 +783,8 @@ pub struct UiStateSnapshot {
     pub is_portable_install: bool,
     /// Point out the Widgets tab, which is new to this user.
     pub widgets_hint: bool,
+    /// The favorites are being read from Steam.
+    pub importing_favorites: bool,
     /// Built-in 100% free MIT live wallpaper catalog entries.
     pub catalog: Vec<CatalogItem>,
     /// Latest auto-update check snapshot, if completed.
@@ -1159,6 +1169,8 @@ pub struct UiSettingsDto {
     pub we_assets_override: Option<String>,
     /// Proxy YouTube is reached through, empty for none.
     pub youtube_proxy: String,
+    /// Link of the Steam profile to import favorites from, empty for none.
+    pub steam_profile: String,
     /// Custom library folder paths.
     pub extra_library_dirs: Vec<String>,
     /// Built-in Now Playing / Music wallpaper toggles.
@@ -1230,6 +1242,7 @@ impl From<&AppSettings> for UiSettingsDto {
             playlist_shuffle: s.playlist_shuffle,
             playlist_change_on_start: s.playlist_change_on_start,
             youtube_proxy: s.youtube_proxy.clone(),
+            steam_profile: s.steam_profile.clone(),
             we_assets_override: s
                 .we_assets_override
                 .as_ref()
@@ -2187,6 +2200,9 @@ mod tests {
         let hide: UiRequest =
             serde_json::from_str(r#"{"cmd":"hideWePresets","hide":true}"#).unwrap();
         assert!(matches!(hide, UiRequest::HideWePresets { hide: true }));
+        let steam: UiRequest =
+            serde_json::from_str(r#"{"cmd":"importSteamFavorites","profile":"x"}"#).unwrap();
+        assert!(matches!(steam, UiRequest::ImportSteamFavorites { profile } if profile == "x"));
         let sound: UiRequest =
             serde_json::from_str(r#"{"cmd":"findSound","paths":["C:\\wp\\123"]}"#).unwrap();
         assert!(matches!(sound, UiRequest::FindSound { paths } if paths == ["C:\\wp\\123"]));

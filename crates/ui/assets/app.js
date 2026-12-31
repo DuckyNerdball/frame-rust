@@ -519,6 +519,7 @@
     appVersion: "1.0.0",
     weInstalled: false,
     isPortableInstall: false,
+    importingFavorites: false,
     catalog: [],
     catalogSelectedId: null,
     discoverSource: "workshop",
@@ -746,6 +747,7 @@
     state.appVersion = snapshot.appVersion || state.appVersion;
     state.weInstalled = Boolean(snapshot.weInstalled);
     state.isPortableInstall = Boolean(snapshot.isPortableInstall);
+    state.importingFavorites = Boolean(snapshot.importingFavorites);
     state.catalog = snapshot.catalog || [];
     if (!state.catalog.some((c) => c.id === state.catalogSelectedId)) {
       state.catalogSelectedId = state.catalog[0] ? state.catalog[0].id : null;
@@ -4428,6 +4430,8 @@
     }
     document.getElementById("set-we-assets").value = state.settings.weAssetsOverride || "";
     document.getElementById("set-youtube-proxy").value = state.settings.youtubeProxy || "";
+    document.getElementById("set-steam-profile").value = state.settings.steamProfile || "";
+    document.getElementById("btn-steam-favorites").disabled = state.importingFavorites;
     const updDesc = document.getElementById("update-status-desc");
     if (state.updateInfo && !state.updateInfo.error) {
       if (state.updateInfo.updateAvailable) {
@@ -6271,6 +6275,13 @@
     }
     document.getElementById("btn-browse-dir").addEventListener("click", () => post({ cmd: "browseFolder", target: "extraDir" }));
     document.getElementById("btn-we-import").addEventListener("click", () => post({ cmd: "importWallpaperEngine" }));
+    const steamProfile = document.getElementById("set-steam-profile");
+    const importFavorites = () => {
+      if (steamProfile.value.trim()) post({ cmd: "importSteamFavorites", profile: steamProfile.value });
+      else steamProfile.focus();
+    };
+    document.getElementById("btn-steam-favorites").addEventListener("click", importFavorites);
+    steamProfile.addEventListener("keydown", (e) => { if (e.key === "Enter") importFavorites(); });
     document.getElementById("set-hide-we-presets").addEventListener("change", (e) => {
       post({ cmd: "hideWePresets", hide: e.target.checked });
     });
@@ -6341,6 +6352,7 @@
         language: (document.getElementById("set-language") && document.getElementById("set-language").value) || (state.settings && state.settings.language) || "en",
         we_assets_override: weAssets.length > 0 ? weAssets : null,
         youtube_proxy: document.getElementById("set-youtube-proxy").value.trim(),
+        steam_profile: document.getElementById("set-steam-profile").value.trim(),
         extra_library_dirs: state.extraDirsDraft,
       });
     });
