@@ -185,6 +185,7 @@ Use synthetic or locally owned interactive wallpapers for these manual checks.
 | --- | --- |
 | Maximize, fullscreen, minimize, Show Desktop | Pauses only for maximized or fullscreen, on that display |
 | Lock and unlock; suspend and resume | Pauses and comes back |
+| **Pause** and **Resume** in the app or the tray (KDE Plasma, and Hyprland or another layer-shell desktop); plug in a display while paused | The last picture stays, on the new display too, without sound; the wallpaper goes on from there |
 | Power saver on battery; pause on battery | Follows the settings |
 | Application rules | Pause, keep running, mute |
 | Hybrid laptop, video wallpaper, VA-API driver installed | `hwdec` is `vaapi`; `nvidia-smi` does not list `frame-tools` |

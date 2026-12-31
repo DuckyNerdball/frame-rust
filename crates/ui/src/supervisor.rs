@@ -85,7 +85,7 @@ pub struct SupervisorStatus {
 
 type SharedTelemetry = Arc<Mutex<Option<StreamTelemetry>>>;
 
-// A Plasma worker has stdin even when it started without loading any sound.
+// A worker that keeps its surface has stdin even when it started without loading any sound.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum WorkerAudio {
     Loaded,
@@ -920,8 +920,8 @@ impl WallpaperSupervisor {
         Some(&slot.wallpaper_path)
     }
 
-    /// Plasma needs the worker's Wayland surface to keep the paused frame visible.
-    /// Other desktops continue to release the workers while paused.
+    /// Plasma and layer-shell desktops need the worker's Wayland surface to keep the paused frame
+    /// visible. Other desktops continue to release the workers while paused.
     pub fn set_paused(&mut self, paused: bool, settings: &AppSettings) -> Result<(), String> {
         if self.paused == paused {
             return Ok(());
@@ -936,7 +936,7 @@ impl WallpaperSupervisor {
         }
     }
 
-    /// Resume existing Plasma surfaces and start workers for the other slots.
+    /// Resumes the workers that kept their surface and starts one for the other slots.
     fn start_paused_slots(&mut self, settings: &AppSettings) -> Result<(), String> {
         let keys: Vec<String> = self.workers.keys().cloned().collect();
         for key in keys {
@@ -1117,7 +1117,7 @@ impl WallpaperSupervisor {
             .any(|s| frame_scene::normalize_wallpaper_key(&s.wallpaper_path) == normalized_key)
     }
 
-    /// Paused Plasma workers still hold their surfaces and consume memory.
+    /// Workers that keep their surface while paused still hold memory.
     pub(crate) fn has_live_workers(&self) -> bool {
         self.workers.values().any(|slot| slot.child.is_some())
     }
@@ -1905,13 +1905,12 @@ impl WallpaperSupervisor {
             WorkerAudio::Loaded
         };
         let audible = audio == WorkerAudio::Loaded;
-        let plasma = keep_surface_on_pause();
-        let live_changes = audible || plasma;
+        let live_changes = audible || keep_surface_on_pause();
         let mut cmd = Command::new(&self.worker_exe);
         // Keep the title compatible with older Plasma plugins. Only the private
         // compositor interprets this app id as a request to fade in a replacement.
         #[cfg(target_os = "linux")]
-        if settings.smooth_transition && plasma {
+        if settings.smooth_transition && frame_desktop_host::DesktopHost::is_plasma_session() {
             cmd.env("FRAME_PLASMA_APP_ID", "io.github.frame_rust.Wallpaper.Fade");
         }
         cmd.arg("run-wallpaper")
@@ -2156,7 +2155,7 @@ fn shorten_error_line(line: &str) -> String {
 
 fn keep_surface_on_pause() -> bool {
     #[cfg(target_os = "linux")]
-    return frame_desktop_host::DesktopHost::is_plasma_session();
+    return frame_desktop_host::DesktopHost::paused_wallpaper_needs_surface();
     #[cfg(windows)]
     false
 }
