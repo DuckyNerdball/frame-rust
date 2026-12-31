@@ -217,6 +217,16 @@ struct Item {
     does: Option<Does>,
 }
 
+/// `text` marked to run in the direction of its first letter, whatever is around it.
+fn directed(text: &str) -> String {
+    let leftwards = text
+        .chars()
+        .find(|c| c.is_alphabetic())
+        .is_some_and(|c| matches!(c, '\u{590}'..='\u{8FF}' | '\u{FB1D}'..='\u{FEFC}'));
+    let mark = if leftwards { '\u{202B}' } else { '\u{202A}' };
+    format!("{mark}{text}\u{202C}")
+}
+
 fn speed_text(speed: f32) -> String {
     format!("{speed}×")
 }
@@ -545,10 +555,7 @@ impl Tools {
 
     fn write(&self, text: &str, style: &Style, area: [f32; 4], color: [f32; 4]) -> Result<()> {
         let [x, y, w, h] = area;
-        // Each text runs in the direction of its own first letter.
-        let layout = self
-            .text
-            .layout(&format!("\u{2068}{text}\u{2069}"), style, w, h)?;
+        let layout = self.text.layout(&directed(text), style, w, h)?;
         let brush = self.brush(color)?;
         // SAFETY: drawing on the bound target.
         unsafe {
@@ -1433,6 +1440,13 @@ mod tests {
             playlists: vec![("Evening".into(), true)],
             ..PanelModel::default()
         }
+    }
+
+    #[test]
+    fn a_text_runs_as_its_first_letter_does() {
+        assert!(directed("فتح frame-rust").starts_with('\u{202B}'));
+        assert!(directed("[One] مرحبا").starts_with('\u{202A}'));
+        assert!(directed("1×").starts_with('\u{202A}'));
     }
 
     fn acts(items: &[Item]) -> Vec<Does> {
