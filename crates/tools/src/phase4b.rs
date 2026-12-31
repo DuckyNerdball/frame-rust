@@ -197,6 +197,7 @@ pub(crate) fn cmd_render_scene(args: &[String]) -> Result<(), String> {
     let demo_pointer_move = has_flag(args, "--demo-pointer-move");
     let skip_text = has_flag(args, "--skip-text");
     let use_saved_props = has_flag(args, "--use-saved-props");
+    let script_storage = parse_str_flag(args, "--script-storage").map(PathBuf::from);
 
     let cfg = GpuContextConfig {
         #[cfg(windows)]
@@ -224,10 +225,16 @@ pub(crate) fn cmd_render_scene(args: &[String]) -> Result<(), String> {
             assets = assets.with_user_property_overrides(preset_ov);
         }
     }
+    if let Some(file) = script_storage {
+        assets = assets.with_script_storage(file);
+    }
     let mut quality = SceneQualityConfig {
         skip_text,
         ..SceneQualityConfig::default()
     };
+    if let Some(language) = parse_str_flag(args, "--language") {
+        assets = assets.with_language(language);
+    }
     if use_saved_props {
         let saved_settings =
             frame_scene::AppSettings::load_or_default(&frame_scene::AppSettings::default_path())
@@ -621,6 +628,10 @@ impl SceneRenderBundle {
                 .map_err(|e| e.to_string())?;
         let mut assets =
             SceneAssetSource::open(scene_path, we_assets).map_err(|e| e.to_string())?;
+        let storage = preset_dir.unwrap_or(scene_path);
+        if let Some(file) = frame_scene::wallpaper_cache::script_storage_file(storage) {
+            assets = assets.with_script_storage(file);
+        }
         let mut quality = SceneQualityConfig::default();
         let mut merged_overrides = std::collections::BTreeMap::new();
         if let Some(pdir) = preset_dir
@@ -630,6 +641,7 @@ impl SceneRenderBundle {
         }
         if let Some(settings) = settings {
             quality = SceneQualityConfig::from_settings(settings);
+            assets = assets.with_language(&settings.language);
             let disp = settings.display_override_for_path(preset_dir.unwrap_or(scene_path));
             quality.alignment = SceneAlignment::parse(&disp.alignment);
             quality.position = [disp.position_x, disp.position_y];
