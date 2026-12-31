@@ -1614,7 +1614,9 @@ fn file_times(path: &Path) -> (u64, u64) {
     let Ok(meta) = std::fs::metadata(path) else {
         return (0, 0);
     };
-    let project = std::fs::metadata(path.join("project.json")).ok();
+    let project = std::fs::metadata(path.join("project.json"))
+        .or_else(|_| std::fs::metadata(path.join(frame_scene::lively::INFO_FILE)))
+        .ok();
     let changed = seconds(project.as_ref().unwrap_or(&meta).modified());
     // Not every file system records a creation time.
     let added = seconds(meta.created());
@@ -1820,7 +1822,9 @@ fn property_to_ui(key: &str, prop: &ProjectProperty) -> Option<UiPropertyItem> {
         readable_label(stripped)
     };
 
-    let step = if raw_type == "slider" {
+    let step = if raw_type == "slider" && prop.step.is_some() {
+        prop.step
+    } else if raw_type == "slider" {
         let range = prop.max.unwrap_or(100.0) - prop.min.unwrap_or(0.0);
         if range <= 2.0 {
             Some(0.01)

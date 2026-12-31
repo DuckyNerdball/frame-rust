@@ -45,7 +45,7 @@ use crate::protocol::{WALLPAPER_PROTOCOL_SCHEME, build_entry_url, serve_local_as
 use crate::shim::{
     MediaPlaybackState, MediaPropertiesEvent, MediaThumbnailEvent, MediaTimelineEvent,
     build_apply_general_properties_js, build_apply_user_properties_js, build_audio_dispatch_js,
-    build_directory_files_js, build_media_properties_js, build_media_thumbnail_js,
+    build_directory_files_js, build_lively_js, build_media_properties_js, build_media_thumbnail_js,
     build_preload_shim_js_with_options, build_resolve_random_file_js, build_set_paused_js,
     project_properties_to_js_map,
 };
@@ -209,6 +209,9 @@ impl WebWallpaperView {
             render_scale,
             !config.high_perf_gpu,
         );
+        if let Some(page) = config.project.as_ref().and_then(|p| p.lively.as_ref()) {
+            preload_js.push_str(&build_lively_js(page));
+        }
         if let Some(ref filter) = config.css_filter
             && !filter.trim().is_empty()
         {
@@ -855,8 +858,7 @@ pub fn resolve_web_wallpaper_input(
     input: &Path,
 ) -> Result<(PathBuf, String, Option<WallpaperProject>)> {
     if input.is_dir() {
-        let proj_path = input.join("project.json");
-        if proj_path.is_file() {
+        if WallpaperProject::is_in(input) {
             let project = WallpaperProject::load_from_dir(input)
                 .map_err(|e| WebError::WebView(e.to_string()))?;
             let entry_abs = project

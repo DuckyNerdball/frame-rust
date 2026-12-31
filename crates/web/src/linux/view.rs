@@ -27,7 +27,7 @@ use crate::host::{WebIpcMessage, WebWallpaperConfig};
 use crate::shim::{
     MediaPlaybackState, MediaPropertiesEvent, MediaThumbnailEvent, MediaTimelineEvent,
     build_apply_general_properties_js, build_apply_user_properties_js, build_audio_dispatch_js,
-    build_directory_files_js, build_media_properties_js, build_media_thumbnail_js,
+    build_directory_files_js, build_lively_js, build_media_properties_js, build_media_thumbnail_js,
     build_preload_shim_js_with_options, build_resolve_random_file_js, build_set_paused_js,
     project_properties_to_js_map,
 };
@@ -577,6 +577,9 @@ impl WebWallpaperView {
             f32::from(config.render_scale_percent.clamp(50, 100)) / 100.0,
             !config.high_perf_gpu,
         );
+        if let Some(page) = config.project.as_ref().and_then(|p| p.lively.as_ref()) {
+            shim_js.push_str(&build_lively_js(page));
+        }
         let plasma = target.private_display.is_some();
         if plasma {
             // Register before the shim starts counting wallpaper mouse listeners.
