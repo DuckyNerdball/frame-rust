@@ -398,6 +398,7 @@ cargo build --release -p frame-tools -p frame-ui
 - [ ] A scene with slow particles or fog (`1960765686`) and a Live2D model move evenly, without hitches.
 - [ ] Inspector buttons stay inside the panel in every language; the playing card shows an accent line and caption.
 - [ ] Download something from Discover: the bottom right shows speed and total, and the panel has values.
+- [ ] Reset the network monitor with no stream running. Simulate a Discover download reporting 0, 65536 and 131072 bytes within 200 ms, then finish it. **Session Total** should still show `128 KB`.
 - [ ] Now Playing tab: every option changes the preview; Apply shows the same layout on the desktop.
 - [ ] Your own music: choose a file for a video, an image, a scene and a web wallpaper. It loops, replaces the wallpaper's sound, stops on mute and on a fullscreen pause, and Remove brings the old sound back.
 - [ ] Tray, with a playlist that has wallpapers: Next Playlist goes through the lists and back to all wallpapers.
