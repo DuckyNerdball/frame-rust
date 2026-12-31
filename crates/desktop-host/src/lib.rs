@@ -72,7 +72,7 @@ pub use pause::{
 };
 #[cfg(windows)]
 pub use pause::{
-    query_battery_saver_active, query_on_battery_power, sample_focused_app,
+    application_in_front, query_battery_saver_active, query_on_battery_power, sample_focused_app,
     sample_live_pause_signals,
 };
 #[cfg(windows)]

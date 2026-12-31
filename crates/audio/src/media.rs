@@ -464,6 +464,7 @@ fn smtc_worker_loop(
     let mut mgr_sessions_tok: Option<i64> = None;
     let mut session_sub: Option<SessionEventSubscription> = None;
     let mut last_sent = MediaMetadataSnapshot::default();
+    let mut vlc_target: Option<vlc::Target> = None;
     let mut spotify = spotify::TitleFallback::default();
     let mut art_cache = ArtworkCache::default();
     let mut cover: Option<Arc<MediaCover>> = None;
@@ -507,16 +508,14 @@ fn smtc_worker_loop(
         }
 
         // Process any queued desktop transport button clicks immediately before polling state.
-        if let Some(ref mgr) = manager {
-            while let Some(cmd) = cmd_queue.lock().ok().and_then(|mut q| q.pop_front()) {
-                if last_sent.is_vlc_fallback() {
-                    continue;
-                }
-                if let Some((session, _, _)) =
+        while let Some(cmd) = cmd_queue.lock().ok().and_then(|mut q| q.pop_front()) {
+            if let Some(target) = vlc_target {
+                target.send(cmd);
+            } else if let Some(ref mgr) = manager
+                && let Some((session, _, _)) =
                     select_active_session(mgr, source_filter, exclude_browsers)
-                {
-                    execute_transport(&session, cmd, stop_flag);
-                }
+            {
+                execute_transport(&session, cmd, stop_flag);
             }
         }
 
@@ -566,16 +565,19 @@ fn smtc_worker_loop(
                 .map(|sess| SessionEventSubscription::attach(sess, wake, &media_props_dirty));
         }
         if vlc::should_probe(source_filter, &snap)
-            && let Some(title) = vlc::playing_title()
+            && let Some((target, title, state)) = vlc::find(vlc_target)
         {
+            vlc_target = Some(target);
             art_cache.clear();
             snap = MediaMetadataSnapshot {
                 title,
                 source_app_id: "vlc.exe:caption".into(),
-                state: MediaPlaybackState::Playing,
+                state,
                 thumbnail_rev: art_cache.rev,
                 ..Default::default()
             };
+        } else {
+            vlc_target = None;
         }
         if snap.thumbnail_rev != last_sent.thumbnail_rev {
             let image = snap.thumbnail_bytes.as_deref();
@@ -702,6 +704,7 @@ fn execute_transport(
         MediaTransportCommand::Previous => session.TrySkipPreviousAsync().ok(),
         MediaTransportCommand::PlayPause => session.TryTogglePlayPauseAsync().ok(),
         MediaTransportCommand::Next => session.TrySkipNextAsync().ok(),
+        MediaTransportCommand::CycleVlcRepeat => return,
         MediaTransportCommand::ToggleShuffle => shuffle_state(session)
             .and_then(|active| session.TryChangeShuffleActiveAsync(!active).ok()),
         MediaTransportCommand::SetRepeat(enabled) => {

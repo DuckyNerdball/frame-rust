@@ -5,6 +5,8 @@
 mod audio_owner;
 #[cfg(windows)]
 mod clone_show;
+#[cfg(windows)]
+mod hd_cover;
 #[cfg(target_os = "linux")]
 mod linux;
 mod live2d;
@@ -1793,6 +1795,10 @@ fn run_media_with_builtin_webview(
         };
         let view =
             frame_web::MediaWallpaperView::build_for_window(win, cfg).map_err(|e| e.to_string())?;
+        #[cfg(windows)]
+        if let Some(browser) = view.browser_process() {
+            frame_audio::set_own_browser(browser);
+        }
         views.insert(win.monitor().device_name.clone(), view);
     }
 
@@ -2310,7 +2316,7 @@ fn print_help() {
           run-color [--fps N] [--seconds N] [--monitor NAME] [--no-pause]
           run-scene <scene-dir-or-pkg> [--fps N] [--seconds N] [--monitor NAME] [--we-assets <path>] [--no-pause] [--high-perf] [--mute] [--volume 0..100]
           run-live2d <model3-or-dir> [--fps N] [--seconds N] [--monitor NAME] [--high-perf] [--no-pause] [--no-tray]
-          run-music [--source all|spotify|apple_music] [--fps N] [--seconds N] [--monitor NAME] [--no-visualizer] [--viz-style bars|mirror|wave] [--backdrop blur|gradient|minimal] [--exclude-browsers] [--music-background-wallpaper SCENE_DIR]
+          run-music [--source all|spotify|apple_music] [--fps N] [--seconds N] [--monitor NAME] [--no-visualizer] [--viz-style bars|mirror|wave] [--backdrop blur|gradient|minimal] [--exclude-browsers] [--fetch-hd-covers] [--music-background-wallpaper SCENE_DIR]
           run-video <video-gif-image-or-project-dir> [--seconds N] [--monitor NAME] [--scale fill|fit|stretch|center] [--backend software] [--unmute] [--volume 0..100] [--no-pause]
           run-stream <stream-project-dir> [--monitor NAME] [--unmute] [--seconds N] (needs yt-dlp)
           run-web <web-dir-or-html> [--fps N] [--seconds N] [--monitor NAME] [--no-pause] [--interactive|--no-interactive]

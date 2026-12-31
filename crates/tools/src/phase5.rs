@@ -613,6 +613,16 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
             if excl_browsers {
                 music_args.push("--exclude-browsers".into());
             }
+            let hd_covers_on = if has_flag(flag_args, "--fetch-hd-covers") {
+                true
+            } else if has_flag(flag_args, "--no-hd-covers") {
+                false
+            } else {
+                settings.music.fetch_hd_covers
+            };
+            if hd_covers_on {
+                music_args.push("--fetch-hd-covers".into());
+            }
             let ctrl_on = if has_flag(flag_args, "--no-controls") {
                 false
             } else if has_flag(flag_args, "--controls") {

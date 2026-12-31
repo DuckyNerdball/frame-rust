@@ -79,6 +79,9 @@ pub enum WebIpcMessage {
 pub struct WebWallpaperConfig {
     /// Root folder of the web wallpaper on disk.
     pub root_dir: PathBuf,
+    /// Folder of the Workshop preset shown with this wallpaper, whose own pictures the page may use
+    /// (Windows only so far).
+    pub preset_dir: Option<PathBuf>,
     /// Relative entry HTML path (e.g. `"index.html"`).
     pub entry_file: String,
     /// Initial physical viewport width.
@@ -158,8 +161,23 @@ const WEB_WALLPAPER_BROWSER_ARGS: &str = "\
 --disable-renderer-backgrounding \
 --disable-backgrounding-occluded-windows";
 
+/// The browser process behind a view. Views of several programs can share one.
+#[cfg(windows)]
+pub(crate) fn browser_process_of(view: &WebView) -> Option<u32> {
+    let mut process = 0;
+    // SAFETY: `process` is writable for the call on this thread's live view.
+    unsafe { view.webview().BrowserProcessId(&mut process) }.ok()?;
+    (process != 0).then_some(process)
+}
+
 #[cfg(windows)]
 impl WebWallpaperView {
+    /// The browser process that this view belongs to and that plays its sound.
+    #[must_use]
+    pub fn browser_process(&self) -> Option<u32> {
+        crate::host::browser_process_of(&self.webview)
+    }
+
     /// Builds and attaches a child WebView2 instance to `parent_window` (e.g. `WallpaperWindow`).
     pub fn build_for_window<W: HasWindowHandle>(
         parent_window: &W,
@@ -208,6 +226,7 @@ impl WebWallpaperView {
             ));
         }
         let root_for_protocol = config.root_dir.clone();
+        let preset_for_protocol = config.preset_dir.clone();
         let entry_url = build_entry_url(&config.entry_file);
 
         let ipc_inbox: Arc<Mutex<Vec<WebIpcMessage>>> = Arc::new(Mutex::new(Vec::new()));
@@ -235,6 +254,7 @@ impl WebWallpaperView {
             }
             let mut web_context = WebContext::new(Some(data_dir.clone()));
             let root_for_protocol = root_for_protocol.clone();
+            let preset_for_protocol = preset_for_protocol.clone();
             let ipc_sink = Arc::clone(&ipc_sink);
             let dom_ready_sink = Arc::clone(&dom_ready_sink);
             let res = WebViewBuilder::new_with_web_context(&mut web_context)
@@ -248,7 +268,7 @@ impl WebWallpaperView {
                 .with_initialization_script(&preload_js)
                 .with_additional_browser_args(browser_args)
                 .with_custom_protocol(WALLPAPER_PROTOCOL_SCHEME.to_string(), move |_wv_id, req| {
-                    serve_local_asset(&root_for_protocol, &req)
+                    serve_local_asset(&root_for_protocol, preset_for_protocol.as_deref(), &req)
                 })
                 .with_ipc_handler(move |req| {
                     if let Ok(val) = serde_json::from_str::<Value>(req.body()) {

@@ -1340,6 +1340,9 @@ impl UiApp {
             };
             if last_workshop_watch.elapsed() >= watch_interval {
                 last_workshop_watch = Instant::now();
+                let we_assets = self.settings.we_assets_override.as_deref();
+                self.watcher
+                    .attach_if_missing(|| detect_workshop_dir(we_assets));
                 let newly_sub = self.watcher.poll_newly_subscribed();
                 if !newly_sub.is_empty() && self.session.is_some() {
                     let id = newly_sub[0].clone();
@@ -2090,7 +2093,11 @@ impl UiApp {
                     Ok(()) => Some(UiToast {
                         kind: "info".into(),
                         message: if next {
-                            self.tr_ui("toast.wallpaperPaused", "Wallpaper paused (0% GPU)")
+                            if self.supervisor.has_live_workers() {
+                                self.tr_ui("status.paused", "Paused")
+                            } else {
+                                self.tr_ui("toast.wallpaperPaused", "Wallpaper paused (0% GPU)")
+                            }
                         } else {
                             self.tr_ui("toast.wallpaperResumed", "Wallpaper resumed")
                         },
@@ -2255,6 +2262,7 @@ impl UiApp {
             UiRequest::StopWallpaper => {
                 self.drop_trial();
                 self.supervisor.stop();
+                self.supervisor.restore_static_wallpapers();
                 // Remembered, or the next start would bring the wallpaper back.
                 self.settings.wallpapers_stopped = true;
                 self.save_settings();

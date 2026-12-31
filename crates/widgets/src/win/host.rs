@@ -268,24 +268,6 @@ fn monitor_of(monitors: &[MonitorArea], at: Area) -> Option<&MonitorArea> {
         .or_else(|| monitors.first())
 }
 
-/// The window in front when it fills a monitor, which is then left alone.
-fn full_screen() -> Option<Area> {
-    // SAFETY: read-only queries about the foreground window.
-    unsafe {
-        let window = GetForegroundWindow();
-        if window.is_invalid() || window == GetShellWindow() || window == GetDesktopWindow() {
-            return None;
-        }
-        let mut class = [0u16; 64];
-        let length = GetClassNameW(window, &mut class) as usize;
-        let class = String::from_utf16_lossy(&class[..length.min(64)]);
-        if matches!(class.as_str(), "Progman" | "WorkerW") || class.starts_with("FrameRust") {
-            return None;
-        }
-        Some(window_area(window))
-    }
-}
-
 /// An exclusive full screen game or a presentation.
 fn presenting() -> bool {
     // SAFETY: a read-only shell query.
@@ -947,7 +929,7 @@ impl Host {
 
     /// Hides widgets a full screen program covers and shows them again after.
     fn check_covered(&mut self) {
-        let full = full_screen();
+        let full = frame_desktop_host::application_in_front();
         let presenting = presenting();
         let screens = monitors();
         let mut uncovered = Vec::new();

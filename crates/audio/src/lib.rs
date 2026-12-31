@@ -22,6 +22,8 @@ pub use media::{
     MediaMetadataSnapshot, MediaPlaybackState, MediaSourceFilter, MediaTransportCommand,
 };
 pub use sound::{SceneSoundPlayer, SoundLayerSpec, SoundPlaybackMode};
+#[cfg(windows)]
+pub use wasapi::set_own_browser;
 #[cfg(not(target_os = "linux"))]
 pub use wasapi::{OtherAudioMonitor, WasapiLoopbackCapture};
 
