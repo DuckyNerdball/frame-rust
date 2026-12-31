@@ -774,6 +774,13 @@ impl DesktopHost {
         super::backend::is_plasma(session_desktop().as_deref())
     }
 
+    /// Whether the desktop animates a new wallpaper into view, so that the one it replaces has to
+    /// stay behind it for that long.
+    #[must_use]
+    pub fn animates_new_wallpapers() -> bool {
+        super::hyprland::socket_directory().is_some()
+    }
+
     /// Whether a paused wallpaper has to keep its surface to stay on screen: there is nothing of
     /// its own behind it on Plasma and on layer-shell desktops such as Hyprland. Looked up once.
     #[must_use]

@@ -437,6 +437,7 @@ pub struct WebWallpaperView {
     _seed: webkit2gtk::WebView,
     _assets: Arc<AssetServer>,
     window: gtk::Window,
+    layer_shell: bool,
     freezer: Freezer,
     native_pointer_input: bool,
     native_pointer_down: Rc<Cell<bool>>,
@@ -719,6 +720,7 @@ impl WebWallpaperView {
             _seed: seed,
             _assets: assets,
             window,
+            layer_shell: target.layer_shell,
             freezer,
             native_pointer_input,
             native_pointer_down,
@@ -1049,6 +1051,9 @@ impl Drop for WebWallpaperView {
     fn drop(&mut self) {
         let view = self.webview.webview();
         view.stop_loading();
+        if self.layer_shell {
+            layer::hide(&self.window);
+        }
         // SAFETY: `self.window` is owned by this view and never used after this point; the web
         // view it contains is kept alive by `self.webview`'s own reference.
         unsafe { self.window.destroy() };

@@ -50,6 +50,10 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Generous upper bound before retiring an un-signaled previous worker (prevents premature
 /// desktop blanks on heavy scenes while still guarding against hung workers, #86).
 const RETIRING_WORKER_MAX_WAIT: Duration = Duration::from_secs(60);
+/// How long a replaced wallpaper stays behind the new one where the desktop animates that into
+/// view. Hyprland's own animation takes 0.4 s, and as long as KDE's fade leaves room for slower ones.
+#[cfg(target_os = "linux")]
+const ENTRANCE: Duration = Duration::from_millis(700);
 
 /// Serializable playback status pushed to the desktop UI.
 #[derive(Debug, Clone, Serialize)]
@@ -163,6 +167,9 @@ struct RetiringWorker {
     /// monitors, each with its own ready event. All of them have to paint before it stops.
     #[cfg(target_os = "linux")]
     heirs: Vec<(String, Option<OwnedNamedEvent>)>,
+    /// When everything that replaces it had painted.
+    #[cfg(target_os = "linux")]
+    painted_at: Option<Instant>,
     /// The monitors that take over from a split all-displays worker.
     #[cfg(windows)]
     heirs: Vec<String>,
@@ -248,6 +255,9 @@ pub struct WallpaperSupervisor {
     /// Displaced workers by PID.
     #[cfg(target_os = "linux")]
     displaced: BTreeMap<u32, Displaced>,
+    /// How long a new wallpaper takes to come into view after its first frame.
+    #[cfg(target_os = "linux")]
+    entrance: Duration,
     static_syncer: StaticWallpaperSyncer,
 }
 
@@ -273,6 +283,15 @@ impl WallpaperSupervisor {
             halted: false,
             #[cfg(target_os = "linux")]
             displaced: BTreeMap::new(),
+            #[cfg(target_os = "linux")]
+            // The tests set it themselves, whatever desktop they run on.
+            entrance: if !cfg!(test)
+                && frame_desktop_host::DesktopHost::animates_new_wallpapers()
+            {
+                ENTRANCE
+            } else {
+                Duration::ZERO
+            },
             static_syncer: StaticWallpaperSyncer::new(),
         }
     }
@@ -479,6 +498,7 @@ impl WallpaperSupervisor {
                         None
                     },
                     heirs: Vec::new(),
+                    painted_at: None,
                     started_at: now,
                 });
             }
@@ -515,6 +535,7 @@ impl WallpaperSupervisor {
                     monitor_key: "default".to_string(),
                     ready_event: None,
                     heirs,
+                    painted_at: None,
                     started_at: Instant::now(),
                 });
             }
@@ -1611,6 +1632,7 @@ impl WallpaperSupervisor {
                     monitor_key: key,
                     ready_event: None,
                     heirs: Vec::new(),
+                    painted_at: None,
                     started_at: Instant::now(),
                 };
                 if to_all {
@@ -1738,7 +1760,11 @@ impl WallpaperSupervisor {
             let timed_out = r.started_at.elapsed() >= RETIRING_WORKER_MAX_WAIT;
             let already_exited = matches!(r.child.try_wait(), Ok(Some(_)) | Err(_));
             let ready = ready_keys.contains(&r.monitor_key);
-            if already_exited || ready || heirs_ready || replacement_gone || timed_out {
+            if ready || heirs_ready {
+                r.painted_at.get_or_insert_with(Instant::now);
+            }
+            let covered = r.painted_at.is_some_and(|at| at.elapsed() >= self.entrance);
+            if already_exited || covered || replacement_gone || timed_out {
                 let retired = self.retiring.swap_remove(idx);
                 if !already_exited {
                     terminate_child(retired.child);
@@ -2438,6 +2464,8 @@ mod tests {
                 title: format!("Old {key}"),
                 #[cfg(windows)]
                 telemetry: Arc::default(),
+                #[cfg(target_os = "linux")]
+                painted_at: None,
                 started_at: Instant::now(),
             });
         }
@@ -2684,6 +2712,25 @@ mod tests {
         assert!(is_mpv_video_wallpaper(Path::new("loop.WEBM")));
         assert!(!is_mpv_video_wallpaper(Path::new("photo.png")));
         assert!(!is_mpv_video_wallpaper(Path::new("scene.pkg")));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_replaced_wallpaper_stays_until_the_new_one_has_come_into_view() {
+        let mut sup = supervisor_mid_handoff(&["D1"]);
+        let name = format!("Local\\fr-entrance-{}", std::process::id());
+        sup.retiring[0].ready_event = OwnedNamedEvent::create(&name);
+        sup.entrance = Duration::from_secs(30);
+        sup.poll_retiring();
+        assert!(sup.retiring[0].painted_at.is_none());
+
+        frame_desktop_host::signal_named_event(&name);
+        sup.poll_retiring();
+        assert!(sup.retiring[0].painted_at.is_some(), "the wait begins");
+        sup.entrance = Duration::ZERO;
+        sup.poll_retiring();
+        assert!(sup.retiring.is_empty());
+        sup.stop();
     }
 
     #[test]
