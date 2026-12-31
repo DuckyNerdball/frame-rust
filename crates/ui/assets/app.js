@@ -4437,14 +4437,14 @@
     text.textContent = message;
     const form = document.createElement("form");
     form.method = "dialog";
-    for (const [value, label] of [
+    for (const [value, caption] of [
       ["cancel", t("yt.cancel", "Cancel")],
       ["delete", label || t("ctx.deleteFromDisk", "Delete from Disk")],
     ]) {
       const button = document.createElement("button");
       button.className = value === "delete" ? "win-btn is-danger" : "win-btn";
       button.value = value;
-      button.textContent = label;
+      button.textContent = caption;
       form.appendChild(button);
     }
     dialog.append(text, form);
