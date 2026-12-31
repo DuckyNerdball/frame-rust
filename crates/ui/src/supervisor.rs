@@ -1937,6 +1937,9 @@ impl WallpaperSupervisor {
             if settings.music.exclude_browsers {
                 cmd.arg("--exclude-browsers");
             }
+            if settings.music.fetch_hd_covers {
+                cmd.arg("--fetch-hd-covers");
+            }
             if !settings.music.show_controls {
                 cmd.arg("--no-controls");
             }
