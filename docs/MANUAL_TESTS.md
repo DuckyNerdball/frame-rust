@@ -532,3 +532,8 @@ Needs two displays of the same aspect ratio.
 - [ ] Mute, apply another wallpaper, unmute: it starts again once, because it has not loaded its sound. After that it follows too.
 - [ ] Two displays, each with a wallpaper that has sound: only one is heard, also after mute and unmute.
 - [ ] Quit the app while a wallpaper plays: no `frame-tools.exe` is left.
+
+## Tray menu and pasting (#315, #350)
+
+- [ ] Right-click the tray icon at 100, 125 and 150 % scaling: the preview fits, each of the four buttons does what it shows, the recent wallpapers open.
+- [ ] Copy a picture in a browser, press Ctrl+V in the window: it is in the library. The same from Import, Paste Image. In the search box Ctrl+V still pastes text.

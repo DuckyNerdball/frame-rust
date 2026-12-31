@@ -351,6 +351,13 @@ pub enum UiRequest {
         /// Absolute Windows paths dropped by the user.
         paths: Vec<String>,
     },
+    /// Add a picture pasted from the clipboard to the library.
+    ImportPastedImage {
+        /// The picture file, base64.
+        data: String,
+        /// Title to show in the library.
+        title: String,
+    },
     /// Update global `AppSettings` and reload active wallpaper if needed.
     SaveSettings {
         /// Quality preset identifier (`"low"`, `"medium"`, `"high"`, `"ultra"`, or `"custom"`).

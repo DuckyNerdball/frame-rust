@@ -3482,6 +3482,55 @@
     state.ctxTargetKey = null;
   }
 
+  // ── Pictures from the clipboard ──────────────────────────────────────────
+  const PASTE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"];
+  const PASTE_MAX_BYTES = 100 * 1024 * 1024;
+
+  function noPictureToPaste() {
+    showToast("info", t("toast.pasteNone", "There is no image in the clipboard"));
+  }
+
+  function importPicture(blob) {
+    if (blob.size > PASTE_MAX_BYTES) {
+      showToast("error", t("toast.pasteTooLarge", "This image is too large to paste"));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const when = new Date().toLocaleString(document.documentElement.lang || undefined, { dateStyle: "medium", timeStyle: "medium" });
+      post({
+        cmd: "importPastedImage",
+        data: String(reader.result).split(",")[1] || "",
+        title: t("paste.title", "Pasted image {when}", { when }),
+      });
+    };
+    reader.readAsDataURL(blob);
+  }
+
+  function onPaste(e) {
+    if (e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
+    const files = e.clipboardData ? [...e.clipboardData.files] : [];
+    const picture = files.find((f) => PASTE_TYPES.includes(f.type));
+    e.preventDefault();
+    if (picture) importPicture(picture);
+    else noPictureToPaste();
+  }
+
+  async function pasteFromMenu() {
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((x) => PASTE_TYPES.includes(x));
+        if (type) {
+          importPicture(await item.getType(type));
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn("clipboard:", err);
+    }
+    noPictureToPaste();
+  }
+
   function closeImportMenu() {
     document.getElementById("import-menu").hidden = true;
     const btn = document.getElementById("btn-import");
@@ -5586,6 +5635,11 @@
       closeImportMenu();
       post({ cmd: "importWallpaperFolder" });
     });
+    document.getElementById("btn-paste-image").addEventListener("click", () => {
+      closeImportMenu();
+      pasteFromMenu();
+    });
+    document.addEventListener("paste", onPaste);
     document.getElementById("btn-import-library-dir").addEventListener("click", () => {
       closeImportMenu();
       post({ cmd: "browseFolder", target: "extraDir" });

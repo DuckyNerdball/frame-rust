@@ -3085,6 +3085,31 @@ impl UiApp {
                     None => toast,
                 }));
             }
+            UiRequest::ImportPastedImage { data, title } => {
+                let root = crate::sources::external_downloads_dir();
+                let toast = match crate::paste::save_pasted_picture(&root, &data, &title) {
+                    Ok(_) => {
+                        self.rescan_library();
+                        UiToast {
+                            kind: "ok".into(),
+                            message: self.tr_ui_fmt(
+                                "toast.imported",
+                                "Imported {name}",
+                                &[("name", title.as_str())],
+                            ),
+                        }
+                    }
+                    Err(err) => UiToast {
+                        kind: "error".into(),
+                        message: self.tr_ui_fmt(
+                            "toast.pasteFailed",
+                            "Could not paste the image: {error}",
+                            &[("error", err.as_str())],
+                        ),
+                    },
+                };
+                self.push_state_to_ui(Some(toast));
+            }
             UiRequest::SaveSettings {
                 quality_preset,
                 target_fps,
