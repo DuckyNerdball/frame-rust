@@ -798,6 +798,21 @@ impl VideoPlayer {
         self.handle.command(&["loadfile", &path_str, "replace"])
     }
 
+    /// Loads a local video file and starts it near `seconds`. Call
+    /// [`Self::start_loops_at_the_beginning`] once it plays: mpv would loop back to there too.
+    #[cfg(windows)]
+    pub fn load_file_at(&self, path: &Path, seconds: f64) -> Result<()> {
+        self.handle
+            .set_property_string("start", &format!("{:.3}", seconds.max(0.0)))?;
+        self.load_file(path)
+    }
+
+    /// See [`Self::load_file_at`].
+    #[cfg(windows)]
+    pub fn start_loops_at_the_beginning(&self) -> Result<()> {
+        self.handle.set_property_string("start", "none")
+    }
+
     /// Sets the HTTP `User-Agent` header used for subsequent stream loads (sanitized to strip
     /// CR/LF control characters).
     pub fn set_user_agent(&self, user_agent: &str) -> Result<()> {

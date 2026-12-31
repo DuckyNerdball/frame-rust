@@ -934,7 +934,7 @@ impl UiApp {
             && !app.settings.wallpapers_stopped
             && !app.settings.monitors.is_empty()
         {
-            app.choose_next_wallpapers(&app.current_rotation_targets(), false);
+            app.choose_next_wallpapers(&app.current_rotation_targets(), false, false);
         }
         #[cfg(target_os = "linux")]
         {
@@ -4667,7 +4667,8 @@ impl UiApp {
         for t in &targets {
             self.playlist_last_cycles.insert(t.clone(), now);
         }
-        self.advance_playlist_for_targets(&targets, false);
+        let picks = self.next_by_hand(&targets, false);
+        self.show_wallpapers(&picks);
     }
 
     /// Switches the rotation to the playlist after the current one, then back to all wallpapers,
@@ -4735,8 +4736,23 @@ impl UiApp {
         }
         // "Next wallpaper" moves on from what was there before the trial.
         self.end_trial();
-        let picks = self.choose_next_wallpapers(targets, manual_single);
+        let picks = self.choose_next_wallpapers(targets, manual_single, manual_single);
         self.show_wallpapers(&picks);
+    }
+
+    /// The next wallpapers for somebody who pressed "next": from the whole library when the chosen
+    /// playlist has none to show, as a button that does nothing looks broken.
+    fn next_by_hand(
+        &mut self,
+        targets: &[String],
+        manual_single: bool,
+    ) -> Vec<(String, PathBuf, String)> {
+        if targets.is_empty() || self.library.is_empty() {
+            return Vec::new();
+        }
+        // It moves on from what was there before the trial.
+        self.end_trial();
+        self.choose_next_wallpapers(targets, manual_single, true)
     }
 
     /// Assigns each display in `targets` the next wallpaper from its own effective playlist (#78),
@@ -4747,6 +4763,7 @@ impl UiApp {
         &mut self,
         targets: &[String],
         manual_single: bool,
+        or_any: bool,
     ) -> Vec<(String, PathBuf, String)> {
         // Track currently displayed wallpaper keys across monitors so independent displays sharing
         // the same playlist prefer distinct wallpapers whenever possible.
@@ -4772,7 +4789,10 @@ impl UiApp {
                 }
                 continue;
             }
-            let pool_indices = pool_indices_for_source(&self.library, &self.settings, source);
+            let mut pool_indices = pool_indices_for_source(&self.library, &self.settings, source);
+            if pool_indices.is_empty() && or_any {
+                pool_indices = (0..self.library.len()).collect();
+            }
             if pool_indices.is_empty() {
                 continue;
             }

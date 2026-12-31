@@ -920,8 +920,8 @@ impl WallpaperSupervisor {
         Some(&slot.wallpaper_path)
     }
 
-    /// Plasma and layer-shell desktops need the worker's Wayland surface to keep the paused frame
-    /// visible. Other desktops continue to release the workers while paused.
+    /// Windows, Plasma and layer-shell desktops need the worker's window or surface to keep the
+    /// paused frame visible. Other desktops continue to release the workers while paused.
     pub fn set_paused(&mut self, paused: bool, settings: &AppSettings) -> Result<(), String> {
         if self.paused == paused {
             return Ok(());
@@ -940,7 +940,6 @@ impl WallpaperSupervisor {
     fn start_paused_slots(&mut self, settings: &AppSettings) -> Result<(), String> {
         let keys: Vec<String> = self.workers.keys().cloned().collect();
         for key in keys {
-            #[cfg(target_os = "linux")]
             if let Some(slot) = self.workers.get_mut(&key) {
                 if send_pause(slot, false) {
                     continue;
@@ -1060,7 +1059,6 @@ impl WallpaperSupervisor {
         if self.paused {
             // A settings change needs a fresh worker on resume. Closing the pipe
             // keeps the current frame on screen until then.
-            #[cfg(target_os = "linux")]
             for slot in self
                 .workers
                 .values_mut()
@@ -2183,8 +2181,9 @@ fn shorten_error_line(line: &str) -> String {
 fn keep_surface_on_pause() -> bool {
     #[cfg(target_os = "linux")]
     return frame_desktop_host::DesktopHost::paused_wallpaper_needs_surface();
+    // Windows' own picture would show instead, which is another one.
     #[cfg(windows)]
-    false
+    true
 }
 
 // Never let a stalled renderer block the UI.

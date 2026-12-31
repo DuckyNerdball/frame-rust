@@ -14,12 +14,13 @@ use windows::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSetting
 use windows::Win32::System::RemoteDesktop::{
     NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification,
 };
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DispatchMessageW, GWLP_USERDATA,
     GetWindowLongPtrW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx,
-    PBT_POWERSETTINGCHANGE, PM_REMOVE, PeekMessageW, PostMessageW, QS_ALLINPUT, RegisterClassW,
-    RegisterWindowMessageW, SetWindowLongPtrW, TranslateMessage, WM_DISPLAYCHANGE, WM_DPICHANGED,
-    WM_INPUT, WM_NULL, WM_POWERBROADCAST, WM_QUIT, WM_WTSSESSION_CHANGE, WNDCLASSW,
+    PBT_POWERSETTINGCHANGE, PM_REMOVE, PeekMessageW, PostMessageW, PostThreadMessageW, QS_ALLINPUT,
+    RegisterClassW, RegisterWindowMessageW, SetWindowLongPtrW, TranslateMessage, WM_DISPLAYCHANGE,
+    WM_DPICHANGED, WM_INPUT, WM_NULL, WM_POWERBROADCAST, WM_QUIT, WM_WTSSESSION_CHANGE, WNDCLASSW,
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_OVERLAPPED, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 use windows::core::{GUID, PCWSTR};
@@ -50,6 +51,10 @@ const GUID_POWER_SAVING_STATUS: GUID = GUID::from_u128(0xE009_58C0_C213_4ACE_AC7
 const GUID_ENERGY_SAVER_STATUS: GUID = GUID::from_u128(0x550E_8400_E29B_41D4_A716_4466_5544_0000);
 
 static OBSERVER_CLASS_COUNTER: AtomicUsize = AtomicUsize::new(1);
+
+/// The pause by the user, and the thread to wake for it.
+static MANUAL_PAUSE: AtomicBool = AtomicBool::new(false);
+static HOST_THREAD: AtomicU32 = AtomicU32::new(0);
 
 /// Shared atomic flags toggled from the hidden observer `wnd_proc` without locking.
 struct ObserverFlags {
@@ -100,6 +105,8 @@ pub struct DesktopHost {
     flags: Box<ObserverFlags>,
     last_cursor: Option<CursorSnapshot>,
     last_pause_states: Arc<HashMap<String, PauseReason>>,
+    /// Whether `last_pause_states` is that of a pause by the user.
+    manual_pause: bool,
     /// Whether [`Self::capture_wheel`] has raw mouse input on.
     capturing_wheel: bool,
     last_app_rule_mute: bool,
@@ -114,6 +121,8 @@ impl DesktopHost {
     /// spawns one embedded window per monitor, and registers shell/power/input observers.
     pub fn new(config: DesktopHostConfig) -> Result<Self> {
         let _ = enable_per_monitor_dpi_awareness();
+        // SAFETY: only returns the number of this thread.
+        HOST_THREAD.store(unsafe { GetCurrentThreadId() }, Ordering::Release);
 
         let (synthetic_host, target, monitors) = if config.synthetic_host {
             let bounds = PixelRect::new(0, 0, 1280, 720);
@@ -240,6 +249,7 @@ impl DesktopHost {
             flags,
             last_cursor: None,
             last_pause_states: Arc::new(HashMap::new()),
+            manual_pause: false,
             capturing_wheel: false,
             last_app_rule_mute: false,
             last_window_mute: false,
@@ -387,6 +397,9 @@ impl DesktopHost {
     /// Sleeps efficiently in the OS kernel until either a Win32 message arrives
     /// or `timeout_ms` elapses (zero busy-spinning when paused or pacing frames).
     pub fn wait_for_events(&self, timeout_ms: u32) {
+        if self.manual_pause_pending() {
+            return;
+        }
         // SAFETY: Waiting on zero kernel handles with `QS_ALLINPUT` yields the CPU cleanly
         // until any message arrives in this thread's queue or `timeout_ms` expires.
         unsafe {
@@ -451,7 +464,7 @@ impl DesktopHost {
         }
 
         let power_dirty = self.flags.power_changed.swap(false, Ordering::AcqRel);
-        if check_pause_now || power_dirty {
+        if check_pause_now || power_dirty || self.manual_pause_pending() {
             self.refresh_pause_states();
             if !self.config.synthetic_host {
                 // Explorer can move its desktop window after our `WM_DISPLAYCHANGE` was handled.
@@ -584,6 +597,23 @@ impl DesktopHost {
             .extend(self.windows.iter().map(|w| w.monitor().clone()));
     }
 
+    /// Pauses or resumes the wallpapers of this process for the user, from any thread.
+    pub fn set_manual_pause(paused: bool) {
+        MANUAL_PAUSE.store(paused, Ordering::Release);
+        let thread = HOST_THREAD.load(Ordering::Acquire);
+        if thread != 0 {
+            // SAFETY: posts an empty message to a thread by its number; the worst case is that
+            // the thread is gone and the call fails.
+            unsafe {
+                let _ = PostThreadMessageW(thread, WM_NULL, WPARAM(0), LPARAM(0));
+            }
+        }
+    }
+
+    fn manual_pause_pending(&self) -> bool {
+        MANUAL_PAUSE.load(Ordering::Acquire) != self.manual_pause
+    }
+
     fn refresh_pause_states(&mut self) {
         let mut ignored = HashSet::with_capacity(self.windows.len() + 2);
         ignored.insert(self.observer_hwnd.as_isize());
@@ -602,8 +632,14 @@ impl DesktopHost {
             self.focused_app = sample_focused_app(&ignored, self.focused_app);
             signals.app_focused = self.focused_app.is_some();
         }
-        let evaluated =
+        let mut evaluated =
             evaluate_pause_states(&self.monitors_cache, &signals, &self.config.pause_policy);
+        self.manual_pause = MANUAL_PAUSE.load(Ordering::Acquire);
+        if self.manual_pause {
+            for (_, reason) in &mut evaluated {
+                *reason = PauseReason::Manual;
+            }
+        }
         self.last_app_rule_mute = evaluate_app_rule_mute(&signals, &self.config.pause_policy);
         self.last_window_mute = evaluate_window_mute(&signals, &self.config.pause_policy);
 

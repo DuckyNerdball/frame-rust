@@ -34,6 +34,8 @@ mod still_picture;
 mod stream;
 mod transition;
 #[cfg(windows)]
+mod video_rest;
+#[cfg(windows)]
 mod widgets;
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -1431,6 +1433,8 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
     let mut stall_watches: HashMap<String, stall_watch::StallWatch> = HashMap::new();
     #[cfg(windows)]
     let mut trace = stall_watch::Trace::default();
+    #[cfg(windows)]
+    let mut rest = video_rest::VideoRest::default();
     let mut limits: HashMap<String, play_limit::PlayLimit> = HashMap::new();
     let mut finished: std::collections::HashSet<String> = std::collections::HashSet::new();
     // The manager's replay shortcut rewinds these players; a new process would blink.
@@ -1502,6 +1506,21 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
                     player.load_file(&media_path).map_err(|e| e.to_string())?;
                     players.insert(added.device_name.clone(), player);
                 }
+            }
+        }
+
+        // One that ends on purpose keeps its player: where it stands is not only a position.
+        #[cfg(windows)]
+        if !single_decode && display_ov.stop_after.is_none() {
+            let changed = !events.topology_diff.is_empty() || events.explorer_reattached;
+            rest.tend(
+                &host,
+                &mut players,
+                changed,
+                (&mpv_lib, &player_cfg, &media_path),
+            );
+            if rest.is_asleep() {
+                stall_watches.clear();
             }
         }
 
@@ -1715,7 +1734,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         // Video decoding/presentation runs on mpv's own GPU thread; host thread sleeps
         // cleanly in the OS kernel with ~0.0% CPU usage!
         #[cfg(windows)]
-        host.wait_for_events(500);
+        host.wait_for_events(if rest.is_waking() { 15 } else { 500 });
         #[cfg(target_os = "linux")]
         host.wait_for_events(if first_frame.pending() { 20 } else { 500 });
     }

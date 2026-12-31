@@ -23,6 +23,8 @@ use frame_audio::{
 };
 #[cfg(any(windows, target_os = "linux"))]
 use frame_audio::{MediaSourceFilter, SceneSoundPlayer, SmtcMediaMonitor, WasapiLoopbackCapture};
+#[cfg(windows)]
+use frame_desktop_host::PauseReason;
 #[cfg(any(windows, target_os = "linux"))]
 use frame_desktop_host::{
     DesktopHost, DesktopHostConfig, FullscreenPauseScope, PausePolicy, SurfaceCompositionHint,
@@ -462,6 +464,10 @@ pub(crate) fn cmd_compare(args: &[String]) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// How long a scene that the user paused keeps everything, to go on without a delay.
+#[cfg(any(windows, target_os = "linux"))]
+const FREE_AFTER_PAUSE_BY_HAND: Duration = Duration::from_secs(10);
 
 /// How often a paused wallpaper looks whether it can be seen again. Only measured on Windows, where
 /// 100 ms costs 0.5% of one core.
@@ -1278,13 +1284,25 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
                 }
                 // "Stop (free memory)" mode (#27): after 2s of continuous pause, drop the entire
                 // GPU bundle (surfaces, textures, render targets, wgpu device) to free 100% of VRAM.
-                if free_vram_on_pause
-                    && bundle_opt.is_some()
-                    && since.elapsed() >= Duration::from_secs(2)
+                //
+                // A pause by the user can last for hours, so it frees them too, a little later:
+                // the last frame stays, and a short pause ends at once.
+                #[cfg(windows)]
+                let by_hand = last_frames.supported
+                    && ev
+                        .pause_states
+                        .values()
+                        .all(|reason| *reason == PauseReason::Manual);
+                #[cfg(not(windows))]
+                let by_hand = false;
+                let free_after = match (free_vram_on_pause, by_hand) {
+                    (true, _) => Some(Duration::from_secs(2)),
+                    (false, true) => Some(FREE_AFTER_PAUSE_BY_HAND),
+                    (false, false) => None,
+                };
+                if free_after.is_some_and(|after| since.elapsed() >= after) && bundle_opt.is_some()
                 {
-                    println!(
-                        "Free-memory pause mode: unloading scene GPU resources after 2s pause..."
-                    );
+                    println!("Free-memory pause mode: unloading scene GPU resources...");
                     #[cfg(windows)]
                     if let Some(ref b) = bundle_opt {
                         last_frames.keep(&host, b, sim_time_sec);

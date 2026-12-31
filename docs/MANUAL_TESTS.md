@@ -542,3 +542,7 @@ Needs two displays of the same aspect ratio.
 ## Lively wallpapers
 
 - [ ] Drop a Lively `.zip` (Fluids from `rocksdanister/WebGL-Fluid-Simulation`) on the window and apply it: its settings are in the panel, a change shows on the desktop, it follows music and the cursor.
+
+## Pause by hand (Windows)
+
+- [ ] Pause a scene, a video and a web wallpaper from the tray panel: the picture stays. After 10 seconds the memory of `frame-tools.exe` is down (not for web). Play: it goes on from there, without a dark frame. The same with two displays, and with a display plugged in while paused.
