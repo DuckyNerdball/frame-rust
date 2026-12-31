@@ -855,6 +855,8 @@
   "settings.allowWebPointerInputDesc": "Permite clicar e arrastar com o mouse em fundos da web visíveis em desktops com camadas de shell.",
   "linux.drop.subtitle": "Suporta pastas de projetos MP4, MKV, WebM, GIF, PNG, JPG, HTML e planos de fundo",
   "settings.hotkey.gnomeNote": "No GNOME, os atalhos globais requerem a versão 48 ou posterior.",
+  "settings.hotkey.hyprlandNote": "O Hyprland deixa as teclas por sua conta: elas não fazem nada até você adicionar estas linhas à configuração dele. Lá você pode escolher outras teclas.",
+  "settings.hotkey.copy": "Copiar linhas",
   "settings.shortcuts": "Seus atalhos",
   "settings.shortcutsDesc": "Exiba uma lista ou o próximo plano de fundo com as teclas que você escolher. Os outros programas deixarão de recebê-los.",
   "settings.shortcutAdd": "Adicionar atalho",

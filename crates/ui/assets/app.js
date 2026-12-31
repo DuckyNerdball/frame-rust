@@ -137,6 +137,25 @@
     applyTranslations();
   }
 
+  /** Hyprland binds no keys for an app: shows the lines for it, in the language of the user's settings. */
+  function showHyprlandLines(language) {
+    document.getElementById("hotkey-hyprland").hidden = !language;
+    if (!language) return;
+    document.getElementById("hotkey-gnome-note").hidden = true;
+    const keys = [["P", "toggle-pause"], ["M", "toggle-mute"], ["N", "next-wallpaper"]];
+    const lines = [];
+    if (language !== "conf") {
+      lines.push("-- hyprland.lua");
+      for (const [key, id] of keys) lines.push(`hl.bind("CTRL + ALT + ${key}", hl.dsp.global("io.github.frame_rust.Manager:${id}"))`);
+    }
+    if (language !== "lua") {
+      if (lines.length > 0) lines.push("");
+      lines.push("# hyprland.conf");
+      for (const [key, id] of keys) lines.push(`bind = CTRL ALT, ${key}, global, io.github.frame_rust.Manager:${id}`);
+    }
+    document.getElementById("hotkey-hyprland-lines").textContent = lines.join("\n");
+  }
+
   function typeLabel(value) {
     const key = TYPE_KEYS[value];
     return key ? t(key, value) : (value || "");
@@ -733,6 +752,7 @@
 
   window.__frameReceiveState = function (snapshot) {
     applyPlatform(snapshot.settings?.platform, snapshot.settings?.plasma);
+    showHyprlandLines(snapshot.settings?.hyprland);
     if (snapshot.widgetsHint) {
       state.widgetsHint = true;
       pointOutWidgets();
@@ -6374,6 +6394,11 @@
       document.getElementById(id).addEventListener("change", saveOledCare);
     }
 
+    document.getElementById("btn-copy-hyprland").addEventListener("click", () => {
+      navigator.clipboard?.writeText(document.getElementById("hotkey-hyprland-lines").textContent)
+        .then(() => showToast("info", t("yt.copied", "Copied!")))
+        .catch(() => {});
+    });
     document.getElementById("btn-add-shortcut").addEventListener("click", (e) => {
       e.stopPropagation();
       stopCapture();

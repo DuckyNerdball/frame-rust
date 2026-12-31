@@ -767,6 +767,8 @@
   "settings.allowWebPointerInputDesc": "允許在 layer-shell 桌面中對露出的網頁桌布進行滑鼠點選和拖動。",
   "linux.drop.subtitle": "支援 MP4、MKV、WebM、GIF、PNG、JPG、HTML 及桌布項目資料夾",
   "settings.hotkey.gnomeNote": "在 GNOME 上，全域快速鍵需要 48 或更高版本。",
+  "settings.hotkey.hyprlandNote": "Hyprland 將按鍵交由您設定：在將以下幾行加入其設定檔之前，這些按鍵沒有作用。您可以在那裡選擇其他按鍵。",
+  "settings.hotkey.copy": "複製這些行",
   "settings.shortcuts": "自訂快速鍵",
   "settings.shortcutsDesc": "用你選擇的按鍵切換播放清單或下一張桌布。其他程式將收不到這些按鍵。",
   "settings.shortcutAdd": "新增快速鍵",

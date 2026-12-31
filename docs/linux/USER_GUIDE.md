@@ -408,6 +408,26 @@ These work everywhere on GNOME 48 and newer. GNOME asks you once to confirm them
 **Settings**, **Playlists & Hotkeys**. On GNOME 46 and 47
 they do not work, even though the Settings page still lists them.
 
+Hyprland leaves the keys to you. **Settings**, **Hotkeys** shows the lines to add to its
+settings, with a button to copy them. For `hyprland.lua`:
+
+```lua
+hl.bind("CTRL + ALT + P", hl.dsp.global("io.github.frame_rust.Manager:toggle-pause"))
+hl.bind("CTRL + ALT + M", hl.dsp.global("io.github.frame_rust.Manager:toggle-mute"))
+hl.bind("CTRL + ALT + N", hl.dsp.global("io.github.frame_rust.Manager:next-wallpaper"))
+```
+
+For `hyprland.conf`, which Hyprland 0.56 and older can use:
+
+```ini
+bind = CTRL ALT, P, global, io.github.frame_rust.Manager:toggle-pause
+bind = CTRL ALT, M, global, io.github.frame_rust.Manager:toggle-mute
+bind = CTRL ALT, N, global, io.github.frame_rust.Manager:next-wallpaper
+```
+
+This needs `xdg-desktop-portal-hyprland`. `hyprctl globalshortcuts` lists the three while
+frame-rust runs.
+
 Inside the app window: **/** searches, **Space** pauses, **Esc** closes menus.
 
 ## Tray icon

@@ -580,6 +580,8 @@
   "settings.soundReactionDesc": "در حالت خاموش صحنه‌ها و والپیپرهای وب به صدای در حال پخش گوش نمی‌دهند.",
   "settings.hideIconsNever": "هرگز",
   "settings.hotkey.gnomeNote": "در GNOME، کلیدهای میانبر سراسری به نسخه 48 یا جدیدتر نیاز دارند.",
+  "settings.hotkey.hyprlandNote": "Hyprland کلیدها را به شما می‌سپارد: تا این خط‌ها را به تنظیمات آن اضافه نکنید کاری نمی‌کنند. آنجا می‌توانید کلیدهای دیگری انتخاب کنید.",
+  "settings.hotkey.copy": "کپی خط‌ها",
   "settings.hotkey.mute": "قطع / وصل صدای تصویر زمینه",
   "settings.hotkey.next": "تصویر زمینه بعدی در فهرست پخش",
   "settings.hotkey.pause": "توقف موقت / ادامه تصویر زمینه",

@@ -580,6 +580,8 @@
   "settings.soundReactionDesc": "Désactivé, les scènes et les fonds d’écran web n’écoutent pas ce qui est joué.",
   "settings.hideIconsNever": "Jamais",
   "settings.hotkey.gnomeNote": "Sous GNOME, les raccourcis globaux nécessitent la version 48 ou ultérieure.",
+  "settings.hotkey.hyprlandNote": "Hyprland vous laisse définir les touches : elles ne font rien tant que vous n’avez pas ajouté ces lignes à sa configuration. Vous pouvez y choisir d’autres touches.",
+  "settings.hotkey.copy": "Copier les lignes",
   "settings.hotkey.mute": "Couper / Rétablir le son du fond d’écran",
   "settings.hotkey.next": "Fond d’écran suivant de la playlist",
   "settings.hotkey.pause": "Mettre en pause / Reprendre le fond d’écran",
