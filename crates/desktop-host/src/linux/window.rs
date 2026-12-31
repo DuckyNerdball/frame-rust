@@ -28,6 +28,8 @@ use smithay_client_toolkit::{delegate_compositor, delegate_xdg_shell, delegate_x
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::protocol::{wl_output, wl_shm::WlShm};
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
+use wayland_protocols::wp::alpha_modifier::v1::client::wp_alpha_modifier_surface_v1::WpAlphaModifierSurfaceV1;
+use wayland_protocols::wp::alpha_modifier::v1::client::wp_alpha_modifier_v1::WpAlphaModifierV1;
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1;
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_v1::{
     self, WpFractionalScaleV1,
@@ -221,6 +223,8 @@ pub struct WallpaperWindow {
     shm: Option<WlShm>,
     shared: Arc<WindowShared>,
     fractional_scale: Option<WpFractionalScaleV1>,
+    /// Makes a layer surface invisible before it closes.
+    alpha: Option<WpAlphaModifierSurfaceV1>,
     monitor: MonitorInfo,
 }
 
@@ -266,6 +270,12 @@ impl WallpaperWindow {
             .as_ref()
             .map(|manager| manager.get_fractional_scale(surface, qh, Arc::clone(&shared)));
 
+        let alpha = state
+            .alpha_modifier
+            .as_ref()
+            .filter(|_| kind == BackendKind::WlrLayerShell)
+            .map(|manager| manager.get_surface(surface, qh, ()));
+
         let fallback_scale_120 = fallback_scale_120(monitor.dpi_x, viewport.is_some());
         if viewport.is_none() {
             tracing::warn!(
@@ -296,6 +306,7 @@ impl WallpaperWindow {
             shm: state.shm.as_ref().map(|shm| shm.wl_shm().clone()),
             shared,
             fractional_scale,
+            alpha,
             monitor,
         })
     }
@@ -467,7 +478,16 @@ impl WallpaperWindow {
 
 impl Drop for WallpaperWindow {
     /// Destroys the scale and viewport objects before the shell role and its surface go away.
+    ///
+    /// Hyprland animates a last picture of a closing layer surface, in front of the wallpaper that
+    /// replaced it. An invisible surface leaves an invisible picture. The renderer is gone by now,
+    /// so this commit cannot get in the way of one of its presents.
     fn drop(&mut self) {
+        if let Some(alpha) = self.alpha.take() {
+            alpha.set_multiplier(0);
+            self.window.commit();
+            alpha.destroy();
+        }
         if let Some(fractional_scale) = self.fractional_scale.take() {
             fractional_scale.destroy();
         }
@@ -598,6 +618,30 @@ impl Dispatch<WpFractionalScaleManagerV1, ()> for WaylandState {
         _state: &mut Self,
         _proxy: &WpFractionalScaleManagerV1,
         _event: <WpFractionalScaleManagerV1 as Proxy>::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<WpAlphaModifierV1, ()> for WaylandState {
+    fn event(
+        _state: &mut Self,
+        _proxy: &WpAlphaModifierV1,
+        _event: <WpAlphaModifierV1 as Proxy>::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<WpAlphaModifierSurfaceV1, ()> for WaylandState {
+    fn event(
+        _state: &mut Self,
+        _proxy: &WpAlphaModifierSurfaceV1,
+        _event: <WpAlphaModifierSurfaceV1 as Proxy>::Event,
         _data: &(),
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
