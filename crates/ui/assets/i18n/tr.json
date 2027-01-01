@@ -557,6 +557,8 @@
   "settings.syncWindowsLockscreenDesc": "Windows kilit ekranı görselini aktif canlı duvar kağıdının bir karesine ayarlar (kapatıldığında eski haline döner)",
   "settings.syncWindowsWallpaper": "Windows masaüstü duvar kağıdını eşleştir",
   "settings.syncWindowsWallpaperDesc": "Statik Windows duvar kağıdını canlı duvar kağıdının bir karesine ayarlar (kapatıldığında eski haline döner)",
+  "settings.accentFollows": "Windows vurgu rengini de ondan alabilir: “Vurgu rengi”ni Otomatik yapın.",
+  "settings.openColors": "Windows renklerini aç",
   "settings.tab.playback": "Oynatma ve Kurallar",
   "settings.tab.hotkeys": "Kısayollar",
   "settings.tab.quality": "Kalite ve Performans",

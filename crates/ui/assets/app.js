@@ -5981,6 +5981,7 @@
     document.getElementById("btn-refresh").addEventListener("click", () => post({ cmd: "refreshLibrary" }));
     document.getElementById("btn-refresh-displays").addEventListener("click", () => post({ cmd: "refreshLibrary" }));
     document.getElementById("btn-arrange-displays").addEventListener("click", () => post({ cmd: "openDisplaySettings" }));
+    document.getElementById("btn-color-settings").addEventListener("click", () => post({ cmd: "openColorSettings" }));
     // Linux reports monitor changes itself; elsewhere re-read them on the way back from Settings.
     window.addEventListener("focus", () => {
       if (document.documentElement.dataset.platform !== "linux"

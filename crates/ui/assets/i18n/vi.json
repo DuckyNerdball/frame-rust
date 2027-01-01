@@ -566,6 +566,8 @@
   "settings.syncWindowsLockscreenDesc": "Đặt ảnh màn hình khóa Windows thành một khung hình tĩnh của hình nền động của bạn (khôi phục khi tắt)",
   "settings.syncWindowsWallpaper": "Đồng bộ hình nền màn hình Windows",
   "settings.syncWindowsWallpaperDesc": "Đặt hình nền tĩnh của Windows thành một khung hình tĩnh của hình nền động của bạn (khôi phục khi tắt)",
+  "settings.accentFollows": "Windows có thể lấy màu nhấn từ hình này: đặt “Màu nhấn” thành Tự động.",
+  "settings.openColors": "Mở phần màu của Windows",
   "settings.tab.playback": "Phát lại & Quy tắc",
   "settings.tab.hotkeys": "Phím tắt",
   "settings.tab.quality": "Chất lượng & Hiệu năng",

@@ -557,6 +557,8 @@
   "settings.syncWindowsLockscreenDesc": "将 Windows 锁屏图像设为当前动态壁纸的静态画面（关闭时恢复原壁纸）",
   "settings.syncWindowsWallpaper": "同步 Windows 静态桌面壁纸",
   "settings.syncWindowsWallpaperDesc": "将 Windows 静态壁纸设为当前动态壁纸的静态画面（关闭时恢复原壁纸）",
+  "settings.accentFollows": "Windows 可以从中提取主题色：将“主题色”设为“自动”。",
+  "settings.openColors": "打开 Windows 颜色设置",
   "settings.tab.playback": "播放和规则",
   "settings.tab.hotkeys": "快捷键",
   "settings.tab.quality": "画质和性能",

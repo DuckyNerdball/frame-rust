@@ -602,6 +602,8 @@
   "settings.syncWindowsLockscreenDesc": "Establece una imagen estática del fondo animado en la pantalla de bloqueo de Windows (se restaura al desactivar).",
   "settings.syncWindowsWallpaper": "Sincronizar fondo de escritorio de Windows",
   "settings.syncWindowsWallpaperDesc": "Establece una imagen estática del fondo animado como fondo de Windows (se restaura al desactivar).",
+  "settings.accentFollows": "Windows puede tomar de ella su color de énfasis: pon «Color de énfasis» en Automático.",
+  "settings.openColors": "Abrir colores de Windows",
   "settings.tab.playback": "Reproducción y reglas",
   "settings.tab.hotkeys": "Atajos",
   "settings.tab.quality": "Calidad y rendimiento",

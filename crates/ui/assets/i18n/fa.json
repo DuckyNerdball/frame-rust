@@ -678,6 +678,8 @@
   "settings.syncWindowsLockscreenDesc": "تنظیم تصویر صفحه قفل Windows روی یک فریم ثابت از تصویر زمینه زنده شما (با خاموش شدن به حالت قبل برمی‌گردد)",
   "settings.syncWindowsWallpaper": "هماهنگ‌سازی تصویر زمینه دسکتاپ Windows",
   "settings.syncWindowsWallpaperDesc": "تنظیم تصویر زمینه ثابت Windows روی یک فریم از تصویر زمینه زنده شما (با خاموش شدن به حالت قبل برمی‌گردد)",
+  "settings.accentFollows": "Windows می‌تواند رنگ تأکیدی خود را از آن بگیرد: «رنگ تأکیدی» را روی خودکار بگذارید.",
+  "settings.openColors": "باز کردن رنگ‌های Windows",
   "settings.tab.hotkeys": "کلیدهای میانبر",
   "settings.tab.playback": "پخش و قوانین",
   "settings.tab.quality": "کیفیت و عملکرد",

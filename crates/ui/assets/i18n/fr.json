@@ -678,6 +678,8 @@
   "settings.syncWindowsLockscreenDesc": "Utilise une image fixe de votre fond d’écran animé sur l’écran de verrouillage de Windows (l’image d’origine revient à la désactivation)",
   "settings.syncWindowsWallpaper": "Harmoniser le fond d’écran de Windows",
   "settings.syncWindowsWallpaperDesc": "Utilise une image fixe de votre fond d’écran animé comme fond d’écran de Windows (l’image d’origine revient à la désactivation)",
+  "settings.accentFollows": "Windows peut en tirer sa couleur d’accentuation : réglez « Couleur d’accentuation » sur Automatique.",
+  "settings.openColors": "Ouvrir les couleurs de Windows",
   "settings.tab.hotkeys": "Raccourcis",
   "settings.tab.playback": "Lecture et règles",
   "settings.tab.quality": "Qualité et performances",

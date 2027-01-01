@@ -4408,6 +4408,15 @@ impl UiApp {
                     }));
                 }
             }
+            UiRequest::OpenColorSettings => {
+                #[cfg(windows)]
+                if let Err(err) = Command::new("explorer.exe")
+                    .arg("ms-settings:colors")
+                    .spawn()
+                {
+                    tracing::warn!("could not open the color settings: {err}");
+                }
+            }
             UiRequest::OpenLogsFolder => {
                 let dir = crate::logs_dir();
                 let _ = std::fs::create_dir_all(&dir);

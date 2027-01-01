@@ -566,6 +566,8 @@
   "settings.syncWindowsLockscreenDesc": "Define uma imagem estática do papel de parede animado na tela de bloqueio do Windows (restaurada ao desativar).",
   "settings.syncWindowsWallpaper": "Sincronizar papel de parede do Windows",
   "settings.syncWindowsWallpaperDesc": "Define uma imagem estática do papel de parede animado como fundo do Windows (restaurado ao desativar).",
+  "settings.accentFollows": "O Windows pode usar a cor de destaque dela: defina “Cor de destaque” como Automático.",
+  "settings.openColors": "Abrir cores do Windows",
   "settings.tab.playback": "Reprodução e regras",
   "settings.tab.hotkeys": "Atalhos",
   "settings.tab.quality": "Qualidade e desempenho",
