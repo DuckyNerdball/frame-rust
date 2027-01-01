@@ -778,6 +778,8 @@
   "settings.allowWebPointerInputDesc": "允许在 layer-shell 桌面中对露出的网页壁纸进行鼠标点击和拖动。",
   "linux.drop.subtitle": "支持 MP4、MKV、WebM、GIF、PNG、JPG、HTML 及壁纸项目文件夹",
   "settings.hotkey.gnomeNote": "在 GNOME 上，全局快捷键需要 48 或更高版本。",
+  "settings.hotkey.hyprlandNote": "Hyprland 将按键交由您设置：在将以下几行添加到其配置之前，这些按键不起作用。您可以在那里选择其他按键。",
+  "settings.hotkey.copy": "复制这些行",
   "settings.shortcuts": "自定义快捷键",
   "settings.shortcutsDesc": "用你选择的按键切换播放列表或下一张壁纸。其他程序将收不到这些按键。",
   "settings.shortcutAdd": "添加快捷键",

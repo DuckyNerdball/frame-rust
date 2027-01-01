@@ -137,6 +137,26 @@ fn query(path: &Path) -> Option<ShellState> {
     parse_snapshot(&query_bytes(path, SNAPSHOT_REQUEST, MAX_RESPONSE_BYTES)?)
 }
 
+/// The language of the settings Hyprland runs with; `None` without an answer.
+pub(crate) fn query_config_language(path: &Path) -> Option<&'static str> {
+    query_bytes(path, b"j/status", 4096).map(|report| parse_config_language(&report))
+}
+
+/// `"lua"`, `"conf"`, or `"unknown"` for a version that does not know the request. Lua came with
+/// 0.55, and 0.57 reads nothing else.
+fn parse_config_language(report: &[u8]) -> &'static str {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Status {
+        config_provider: String,
+    }
+    match serde_json::from_slice::<Status>(report) {
+        Ok(status) if status.config_provider.eq_ignore_ascii_case("lua") => "lua",
+        Ok(_) => "conf",
+        Err(_) => "unknown",
+    }
+}
+
 #[derive(Deserialize)]
 struct CursorPosition {
     x: i32,
@@ -299,6 +319,21 @@ mod tests {
 
     fn snapshot(clients: &str, focus: &str) -> Option<ShellState> {
         parse_snapshot(format!("{MONITORS}\n\n{clients}\n\n{focus}").as_bytes())
+    }
+
+    #[test]
+    fn the_language_of_the_settings() {
+        for (report, language) in [
+            (r#"{"configProvider": "lua", "backend": "drm"}"#, "lua"),
+            (
+                r#"{"configProvider": "hyprlang", "backend": "drm"}"#,
+                "conf",
+            ),
+            ("unknown request", "unknown"),
+        ] {
+            assert_eq!(parse_config_language(report.as_bytes()), language);
+        }
+        assert_eq!(query_config_language(Path::new("/nonexistent")), None);
     }
 
     #[test]

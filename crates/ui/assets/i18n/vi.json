@@ -863,6 +863,8 @@
   "settings.allowWebPointerInputDesc": "Cho phép nhấp và kéo chuột trên hình nền web đang hiển thị trong các môi trường desktop layer-shell.",
   "linux.drop.subtitle": "Hỗ trợ MP4, MKV, WebM, GIF, PNG, JPG và HTML, cùng các thư mục dự án hình nền",
   "settings.hotkey.gnomeNote": "Trên GNOME, phím tắt toàn cục cần phiên bản 48 trở lên.",
+  "settings.hotkey.hyprlandNote": "Hyprland để bạn tự gán phím: chúng không có tác dụng cho đến khi bạn thêm các dòng này vào cấu hình của nó. Bạn có thể chọn phím khác ở đó.",
+  "settings.hotkey.copy": "Sao chép các dòng",
   "settings.shortcuts": "Phím tắt của bạn",
   "settings.shortcutsDesc": "Hiển thị một danh sách phát hoặc hình nền tiếp theo bằng phím bạn chọn. Các chương trình khác sẽ không còn nhận những phím đó nữa.",
   "settings.shortcutAdd": "Thêm phím tắt",

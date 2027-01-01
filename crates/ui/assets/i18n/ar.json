@@ -880,6 +880,8 @@
   "settings.allowWebPointerInputDesc": "السماح بالنقر والسحب بالفأرة على خلفيات الويب المكشوفة في أسطح مكتب layer-shell.",
   "linux.drop.subtitle": "يدعم MP4 وMKV وWebM وGIF وPNG وJPG وHTML ومجلدات مشاريع الخلفيات",
   "settings.hotkey.gnomeNote": "في GNOME، تتطلب الاختصارات العامة الإصدار 48 أو أحدث.",
+  "settings.hotkey.hyprlandNote": "يترك Hyprland المفاتيح لك: لن تعمل حتى تضيف هذه الأسطر إلى إعداداته. يمكنك اختيار مفاتيح أخرى هناك.",
+  "settings.hotkey.copy": "نسخ الأسطر",
   "settings.shortcuts": "اختصاراتك",
   "settings.shortcutsDesc": "اعرض قائمة تشغيل أو الخلفية التالية بمفاتيح تختارها. لن تصل هذه المفاتيح إلى البرامج الأخرى.",
   "settings.shortcutAdd": "إضافة اختصار",

@@ -767,6 +767,19 @@ impl DesktopHost {
         super::hyprland::socket_directory().is_some()
     }
 
+    /// The language of the user's Hyprland settings, `"lua"` or `"conf"`, or `"unknown"` if
+    /// Hyprland does not say or cannot be asked, as in a Flatpak. `None` on other desktops.
+    #[must_use]
+    pub fn hyprland_config_language() -> Option<&'static str> {
+        static ANSWER: OnceLock<&str> = OnceLock::new();
+        let directory = super::hyprland::socket_directory()?;
+        if let Some(language) = ANSWER.get() {
+            return Some(language);
+        }
+        let language = super::hyprland::query_config_language(&directory.join(".socket.sock"));
+        Some(language.map_or("unknown", |language| ANSWER.get_or_init(|| language)))
+    }
+
     /// Whether a paused wallpaper has to keep its surface to stay on screen: there is nothing of
     /// its own behind it on Plasma and on layer-shell desktops such as Hyprland. Looked up once.
     #[must_use]

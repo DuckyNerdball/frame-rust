@@ -1536,6 +1536,12 @@
               <div class="hotkey-row"><span data-i18n="settings.hotkey.next">Next wallpaper in playlist</span><kbd class="kbd-badge">Ctrl + Alt + N</kbd></div>
               <div class="hotkey-row" data-linux-only hidden><span data-i18n="settings.hotkey.previous">Previous wallpaper</span><kbd class="kbd-badge">Ctrl + Alt + B</kbd></div>
               <div class="setting-desc" data-linux-only hidden data-i18n="settings.hotkey.gnomeNote">On GNOME, global shortcuts need version 48 or newer.</div>
+              <div class="setting-desc" id="hotkey-gnome-note" data-linux-only hidden data-i18n="settings.hotkey.gnomeNote">On GNOME, global shortcuts need version 48 or newer.</div>
+              <div id="hotkey-hyprland" hidden>
+                <div class="setting-desc" data-i18n="settings.hotkey.hyprlandNote">Hyprland leaves the keys to you: they do nothing until you add these lines to its settings. You can choose other keys there.</div>
+                <pre class="hotkey-lines" id="hotkey-hyprland-lines"></pre>
+                <button type="button" class="win-btn btn-sm" id="btn-copy-hyprland" data-i18n="settings.hotkey.copy">Copy lines</button>
+              </div>
             </div>
 
             <div class="win-setting-card is-column" data-windows-only>

@@ -897,6 +897,8 @@
   "settings.allowWebPointerInputDesc": "Permite hacer clic y arrastrar con el ratón sobre los fondos web visibles en escritorios layer-shell.",
   "linux.drop.subtitle": "Admite MP4, MKV, WebM, GIF, PNG, JPG, HTML y carpetas de proyectos de fondos",
   "settings.hotkey.gnomeNote": "En GNOME, los atajos globales requieren la versión 48 o posterior.",
+  "settings.hotkey.hyprlandNote": "Hyprland te deja las teclas a ti: no hacen nada hasta que añadas estas líneas a su configuración. Allí puedes elegir otras teclas.",
+  "settings.hotkey.copy": "Copiar líneas",
   "settings.shortcuts": "Tus atajos",
   "settings.shortcutsDesc": "Muestra una lista o el siguiente fondo con las teclas que elijas. Los demás programas dejarán de recibirlas.",
   "settings.shortcutAdd": "Añadir atajo",

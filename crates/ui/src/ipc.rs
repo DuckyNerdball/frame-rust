@@ -1061,6 +1061,9 @@ pub struct UiSettingsDto {
     pub platform: &'static str,
     #[cfg(target_os = "linux")]
     pub plasma: bool,
+    /// On Hyprland the language of its settings: `"lua"`, `"conf"` or `"unknown"`.
+    #[cfg(target_os = "linux")]
+    pub hyprland: Option<&'static str>,
     /// UI language code (`"en"`, `"zh-CN"`, `"zh-TW"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, `"fr"`, or `"ru"`).
     pub language: String,
     /// Quality preset identifier (`"low"`, `"medium"`, `"high"`, `"ultra"`, or `"custom"`).
@@ -1188,6 +1191,8 @@ impl From<&AppSettings> for UiSettingsDto {
             platform: std::env::consts::OS,
             #[cfg(target_os = "linux")]
             plasma: frame_desktop_host::DesktopHost::is_plasma_session(),
+            #[cfg(target_os = "linux")]
+            hyprland: frame_desktop_host::DesktopHost::hyprland_config_language(),
             language: s.language.clone(),
             quality_preset: s.quality_preset.clone(),
             target_fps: s.target_fps,

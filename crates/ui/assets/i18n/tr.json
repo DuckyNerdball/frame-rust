@@ -834,6 +834,8 @@
   "settings.allowWebPointerInputDesc": "Layer-shell masaüstlerinde açıkta kalan web duvar kağıtlarında fare tıklamalarına ve sürüklemeye izin ver.",
   "linux.drop.subtitle": "MP4, MKV, WebM, GIF, PNG, JPG, HTML ve duvar kağıdı proje klasörlerini destekler",
   "settings.hotkey.gnomeNote": "GNOME'da genel kısayollar için 48 veya daha yeni bir sürüm gerekir.",
+  "settings.hotkey.hyprlandNote": "Hyprland tuşları sana bırakır: bu satırları ayarlarına ekleyene kadar çalışmazlar. Orada başka tuşlar da seçebilirsin.",
+  "settings.hotkey.copy": "Satırları kopyala",
   "settings.shortcuts": "Kendi kısayolların",
   "settings.shortcutsDesc": "Bir oynatma listesini ya da sıradaki duvar kağıdını seçtiğin tuşlarla göster. Diğer programlar artık bu tuşları alamaz.",
   "settings.shortcutAdd": "Kısayol ekle",
