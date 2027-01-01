@@ -837,6 +837,7 @@
   "linux.settings.startWindows": "Comece no login",
   "linux.ob.startWindows": "Comece no login",
   "linux.settings.pauseBatterySaver": "Pausa no modo de economia de energia",
+  "linux.settings.pauseFocusDesc": "Reproduz somente quando nenhuma janela está em uso, por exemplo em um espaço de trabalho vazio. Um aplicativo com a regra “Continuar em execução” não o pausa.",
   "linux.ob.pauseBatterySaver": "Pausa no modo de economia de energia",
   "linux.settings.appRulePlaceholder": "pág. por exemplo firefox, obs, vlc",
   "linux.settings.quickChrome": "cromo · Continue",

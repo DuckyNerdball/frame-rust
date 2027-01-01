@@ -137,16 +137,28 @@ pub(crate) fn app_names(app: &AppIdentity) -> Vec<String> {
     names
 }
 
+/// Whether an application known by `names` is frame-rust itself. Its window does not pause the
+/// wallpaper, as on Windows: choosing one is a reason to see it move.
+#[must_use]
+pub(crate) fn is_own_window(names: &[String]) -> bool {
+    names.iter().any(|name| {
+        name.starts_with("io.github.frame_rust.")
+            || matches!(name.as_str(), "frame-rust" | "frame-ui")
+    })
+}
+
 /// Combines the reports into the signals of the shared pause evaluator.
 ///
 /// `exclusive_fullscreen` has no Wayland counterpart and is always `false`. A fullscreen window
-/// also counts as maximized, as it covers the work area on Windows too.
+/// also counts as maximized, as it covers the work area on Windows too. `names` are those the
+/// focused application is known by, which only `rules` and "pause while an app is in use" need.
 #[must_use]
 pub(crate) fn pause_signals(
     monitors: &[MonitorInfo],
     shell: Option<&ShellState>,
     system: SystemState,
-    foreground_exe: Option<String>,
+    names: &[String],
+    rules: &[AppPauseRule],
 ) -> PauseSignals {
     let find = |connector: &str| monitors.iter().find(|m| m.device_name == connector);
     let foreground_window = shell
@@ -169,10 +181,10 @@ pub(crate) fn pause_signals(
         has_battery: system.on_battery,
         exclusive_fullscreen: false,
         foreground_window,
-        foreground_exe,
+        foreground_exe: match_exe_name(names, rules),
         maximized_monitors,
         fullscreen_monitors: shell.map_or_else(Vec::new, |s| fullscreen_monitors(monitors, s)),
-        app_focused: false,
+        app_focused: shell.is_some_and(|s| s.focus.is_some()) && !is_own_window(names),
     }
 }
 
@@ -235,7 +247,7 @@ mod tests {
 
     fn reasons(shell: &ShellState, system: SystemState, policy: &PausePolicy) -> Vec<PauseReason> {
         let monitors = monitors();
-        let signals = pause_signals(&monitors, Some(shell), system, None);
+        let signals = pause_signals(&monitors, Some(shell), system, &[], &[]);
         evaluate_pause_states_with_fullscreen(
             &monitors,
             &signals,
@@ -330,7 +342,8 @@ mod tests {
             &monitors,
             Some(&shell),
             SystemState::default(),
-            Some("editor".into()),
+            &["editor".to_owned()],
+            &[],
         );
         let fullscreen = fullscreen_monitors(&monitors, &shell);
         assert_eq!(
@@ -435,9 +448,101 @@ mod tests {
             app_rules: rules.clone(),
             ..PausePolicy::default()
         };
-        let exe = match_exe_name(&names(&["vlc"]), &rules);
-        let signals = pause_signals(&monitors(), None, SystemState::default(), exe);
+        let vlc = names(&["vlc"]);
+        let signals = pause_signals(&monitors(), None, SystemState::default(), &vlc, &rules);
         assert!(evaluate_app_rule_mute(&signals, &policy));
+    }
+
+    #[test]
+    fn a_window_in_use_pauses_every_display_unless_it_is_our_own() {
+        let small = |connector: &str, app: &str| ShellState {
+            monitors: ["Meta-0", "Meta-1"]
+                .map(|name| MonitorWindows {
+                    connector: name.to_owned(),
+                    ..MonitorWindows::default()
+                })
+                .into(),
+            focus: Some(FocusedWindow {
+                connector: connector.to_owned(),
+                fullscreen: false,
+                maximized: false,
+                covers: false,
+                app: AppIdentity::AppId(app.to_owned()),
+            }),
+            ..ShellState::default()
+        };
+        let keep = AppPauseRule {
+            exe_name: "mpv".to_owned(),
+            behavior: AppRuleBehavior::KeepRunning,
+        };
+        let policy = PausePolicy {
+            pause_on_focus: true,
+            app_rules: vec![keep],
+            ..PausePolicy::default()
+        };
+        // The worker draws on the first display only.
+        let reason = |shell: &ShellState, policy: &PausePolicy| {
+            let names = shell.focus.as_ref().map(|focus| app_names(&focus.app));
+            let signals = pause_signals(
+                &monitors(),
+                Some(shell),
+                SystemState::default(),
+                &names.unwrap_or_default(),
+                &policy.app_rules,
+            );
+            evaluate_pause_states_with_fullscreen(&monitors()[..1], &signals, policy, &[])[0].1
+        };
+        assert_eq!(
+            reason(&small("Meta-0", "foot"), &policy),
+            PauseReason::AppFocused
+        );
+        assert_eq!(
+            reason(&small("Meta-1", "foot"), &policy),
+            PauseReason::AppFocused
+        );
+        for playing in ["mpv", "io.github.frame_rust.Manager"] {
+            assert_eq!(
+                reason(&small("Meta-0", playing), &policy),
+                PauseReason::Active
+            );
+        }
+        let empty_workspace = ShellState {
+            focus: None,
+            ..small("Meta-0", "")
+        };
+        assert_eq!(reason(&empty_workspace, &policy), PauseReason::Active);
+        assert_eq!(
+            reason(&small("Meta-0", "foot"), &PausePolicy::default()),
+            PauseReason::Active
+        );
+
+        // GNOME names a process.
+        for (name, own) in [("frame-rust", true), ("frame-ui", true), ("firefox", false)] {
+            assert_eq!(is_own_window(&[name.to_owned()]), own);
+        }
+        assert!(!is_own_window(&[]));
+    }
+
+    #[test]
+    fn a_window_on_another_display_pauses_this_one_when_all_pause_together() {
+        use crate::FullscreenPauseScope;
+        let together = PausePolicy {
+            fullscreen_scope: FullscreenPauseScope::AllMonitors,
+            ..PausePolicy::default()
+        };
+        for (fullscreen, expected) in [
+            (true, PauseReason::BorderlessFullscreen),
+            (false, PauseReason::MaximizedWindow),
+        ] {
+            let shell = shell("Meta-1", fullscreen, true);
+            let signals =
+                pause_signals(&monitors(), Some(&shell), SystemState::default(), &[], &[]);
+            let own = |policy| {
+                evaluate_pause_states_with_fullscreen(&monitors()[..1], &signals, policy, &[])[0].1
+            };
+            assert_eq!(own(&together), expected);
+            assert_eq!(own(&PausePolicy::default()), PauseReason::Active);
+        }
     }
 
     #[test]

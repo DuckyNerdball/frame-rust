@@ -749,6 +749,7 @@
   "linux.settings.startWindows": "登錄時啟動",
   "linux.ob.startWindows": "登錄時啟動",
   "linux.settings.pauseBatterySaver": "使用節能模式時暫停",
+  "linux.settings.pauseFocusDesc": "僅當沒有視窗在使用時播放，例如在空的工作區。設為“持續執行”規則的應用不會使其暫停。",
   "linux.ob.pauseBatterySaver": "使用節能模式時暫停",
   "linux.settings.appRulePlaceholder": "例如 firefox、obs、vlc",
   "linux.settings.quickChrome": "chrome · 持續執行",

@@ -631,10 +631,10 @@ pub struct AppSettings {
     pub pause_on_fullscreen: bool,
     /// Pause rendering and sound when a maximized window covers a monitor.
     pub pause_on_maximized: bool,
-    /// Pause while any application has the focus, whatever the size of its window (Windows only).
+    /// Pause while any application has the focus, whatever the size of its window (not on KDE Plasma).
     #[serde(default)]
     pub pause_on_focus: bool,
-    /// Let a window that pauses one display pause the others too (Windows only).
+    /// Let a window that pauses one display pause the others too (not on KDE Plasma).
     #[serde(default)]
     pub pause_all_displays: bool,
     /// Pause when Windows Battery Saver is active.

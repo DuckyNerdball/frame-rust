@@ -80,8 +80,8 @@ To test sound capture, play some music and run `frame-tools probe-audio --second
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| The wallpaper is paused when you do not expect it | A window is maximized or fullscreen on that display, or a power or application rule applies. | Check **Settings**, **Playback & Rules**, and the Pause button. |
-| It keeps playing under a large window | Only maximized (both directions) or fullscreen windows pause it. | Maximize the window, or add an application rule. |
+| The wallpaper is paused when you do not expect it | A window is maximized or fullscreen on that display, **Pause while an app is in use** is on, or a power or application rule applies. | Check **Settings**, **Playback & Rules**, and the Pause button. |
+| It keeps playing under a large window | Only maximized (both directions) or fullscreen windows pause it. | Maximize the window, add an application rule, or turn on **Pause while an app is in use**. |
 | Clicking the wallpaper does nothing | Clicks are not passed to wallpapers on Linux. | None. |
 
 ## High processor, memory or battery use

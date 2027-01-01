@@ -328,6 +328,7 @@
   "linux.ob.startWindows": "اجرا هنگام ورود به سیستم",
   "linux.settings.appRulePlaceholder": "مثلاً firefox, obs, vlc",
   "linux.settings.pauseBatterySaver": "توقف موقت در حالت ذخیره انرژی",
+  "linux.settings.pauseFocusDesc": "فقط وقتی پخش می‌شود که هیچ پنجره‌ای در حال استفاده نباشد، مثلاً در یک فضای کاری خالی. برنامه‌ای که قانون «ادامه اجرا» دارد آن را متوقف نمی‌کند.",
   "linux.settings.quickChrome": "chrome · ادامه اجرا",
   "linux.settings.quickDiscord": "discord · ادامه اجرا",
   "linux.settings.quickObs": "obs · توقف موقت",
