@@ -18,9 +18,9 @@ const SOUND_EXTENSIONS: &[&str] = &["mp3", "ogg", "wav", "flac", "m4a", "aac", "
 const MAX_FILES: usize = 20_000;
 /// The limits of the player's package reader.
 const MAX_PACKAGE_NAME: u32 = 4096;
-const MAX_PACKAGE_ENTRIES: u32 = 250_000;
+pub(crate) const MAX_PACKAGE_ENTRIES: u32 = 250_000;
 /// A WebM, MKV, AVI or WMV names its streams within this much of its start.
-const HEADER_BYTES: u64 = 64 * 1024;
+pub(crate) const HEADER_BYTES: u64 = 64 * 1024;
 /// Largest `moov` table of an MP4 or MOV: enough for a video of many hours.
 const MAX_MOOV_BYTES: u64 = 32 * 1024 * 1024;
 /// Most boxes before the `moov` table.
@@ -96,13 +96,13 @@ fn package_has_sound(path: &Path) -> Result<bool> {
     Ok(false)
 }
 
-fn read_u32(from: &mut impl Read) -> Result<u32> {
+pub(crate) fn read_u32(from: &mut impl Read) -> Result<u32> {
     let mut bytes = [0; 4];
     from.read_exact(&mut bytes)?;
     Ok(u32::from_le_bytes(bytes))
 }
 
-fn read_name(from: &mut impl Read) -> Result<Vec<u8>> {
+pub(crate) fn read_name(from: &mut impl Read) -> Result<Vec<u8>> {
     let length = read_u32(from)?;
     if length > MAX_PACKAGE_NAME {
         return Err(ErrorKind::InvalidData.into());
@@ -134,7 +134,7 @@ fn holds_sound_file(dir: &Path) -> bool {
     false
 }
 
-fn extension_in(path: &Path, extensions: &[&str]) -> bool {
+pub(crate) fn extension_in(path: &Path, extensions: &[&str]) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| extensions.iter().any(|e| e.eq_ignore_ascii_case(extension)))
@@ -192,7 +192,7 @@ fn mp4_has_sound(file: &mut (impl Read + Seek)) -> Option<bool> {
 }
 
 /// The content of the `moov` box, which may come after all of the video.
-fn read_moov(file: &mut (impl Read + Seek)) -> Option<Vec<u8>> {
+pub(crate) fn read_moov(file: &mut (impl Read + Seek)) -> Option<Vec<u8>> {
     let mut at = 0;
     for _ in 0..MAX_BOXES {
         file.seek(SeekFrom::Start(at)).ok()?;
@@ -258,7 +258,7 @@ fn is_blank(file: &mut (impl Read + Seek), table: &[u8]) -> Option<bool> {
 }
 
 /// The boxes in a piece of an MP4, each with its name and content, up to the first broken one.
-fn boxes(data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
+pub(crate) fn boxes(data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
     let mut rest = data;
     std::iter::from_fn(move || {
         let (start, end) = match be_u32(rest, 0)? {
@@ -273,20 +273,20 @@ fn boxes(data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
 }
 
 /// The content of the box that is reached through the boxes named in `path`.
-fn find_box<'a>(data: &'a [u8], path: &[&[u8; 4]]) -> Option<&'a [u8]> {
+pub(crate) fn find_box<'a>(data: &'a [u8], path: &[&[u8; 4]]) -> Option<&'a [u8]> {
     path.iter().try_fold(data, |data, wanted| {
         let mut found = boxes(data).filter(|(name, _)| name == wanted);
         found.next().map(|(_, content)| content)
     })
 }
 
-fn be_number(bytes: &[u8]) -> u64 {
+pub(crate) fn be_number(bytes: &[u8]) -> u64 {
     bytes
         .iter()
         .fold(0, |sum, byte| (sum << 8) | u64::from(*byte))
 }
 
-fn be_u32(data: &[u8], at: usize) -> Option<u32> {
+pub(crate) fn be_u32(data: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?))
 }
 

@@ -472,8 +472,11 @@ export default class FrameRustWallpaper extends Extension {
         }
 
         let focus = NO_FOCUS;
-        const f = global.display.focus_window;
-        if (f && this._countsForPause(f)) {
+        // A dialog is not in the taskbar and does not count, but its application is in use.
+        let f = global.display.focus_window;
+        while (f && !this._countsForPause(f))
+            f = f.get_transient_for();
+        if (f) {
             const index = f.get_monitor();
             const m = Main.layoutManager.monitors[index];
             const connector = connectors.get(index);

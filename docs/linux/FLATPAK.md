@@ -32,6 +32,9 @@ mkdir -p "$dir" && cp -Rn "$app/files/share/gnome-shell/extensions/frame-rust@za
 
 Open **Extensions** and turn on **frame-rust wallpaper**.
 
+On GNOME the Flatpak cannot see which program a window belongs to. Application rules do nothing
+there, and **Pause while an app is in use** also pauses for the window of frame-rust.
+
 ## Hyprland and other layer-shell desktops
 
 No extra setup is needed.

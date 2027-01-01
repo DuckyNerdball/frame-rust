@@ -5,6 +5,7 @@
 //! the object stays exported and no icon is visible until one appears.
 
 use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -28,12 +29,22 @@ const CMD_RELOAD: i32 = 1003;
 const CMD_EXIT: i32 = 1004;
 const CMD_NEXT_WALLPAPER: i32 = 1005;
 const CMD_NEXT_PLAYLIST: i32 = 1006;
+const CMD_PREVIOUS_WALLPAPER: i32 = 1007;
+/// Opens the submenu with the recent wallpapers.
+const CMD_RECENTS: i32 = 1008;
 const SEPARATOR_TOP: i32 = 2000;
 const SEPARATOR_BOTTOM: i32 = 2001;
+/// The recent wallpapers count up from here.
+const FIRST_RECENT: i32 = 3000;
+
+/// Longest title of a recent wallpaper, in characters: the menu is as wide as its longest row.
+const MAX_TITLE: usize = 50;
 
 type WakeHandler = Arc<dyn Fn() + Send + Sync>;
 type Props = HashMap<String, Value<'static>>;
 type Pixmap = (i32, i32, Vec<u8>);
+/// A menu row as `(id, label, checked)`; a `None` label is a separator.
+type Row = (i32, Option<String>, Option<bool>);
 
 static NEXT_ITEM: AtomicU32 = AtomicU32::new(1);
 static WAKE: Mutex<Option<WakeHandler>> = Mutex::new(None);
@@ -55,15 +66,45 @@ pub fn take_tray_activation_token() -> Option<String> {
     lock(&ACTIVATION_TOKEN).take()
 }
 
+struct Recent {
+    /// Kept as long as the wallpaper is listed, so a click in a menu drawn before the last change
+    /// still means the wallpaper it named.
+    id: i32,
+    title: String,
+    path: PathBuf,
+}
+
 struct State {
     has_ui: bool,
     paused: bool,
     muted: bool,
     has_playlists: bool,
+    recents: Vec<Recent>,
+    next_recent: i32,
     labels: TrayLabels,
     tooltip: String,
     revision: u32,
     queue: VecDeque<TrayCommand>,
+}
+
+impl State {
+    /// Whether that changed the menu.
+    fn replace_recents(&mut self, recents: Vec<(String, PathBuf)>) -> bool {
+        let listed = self.recents.iter().map(|r| (&r.title, &r.path));
+        if listed.eq(recents.iter().map(|(title, path)| (title, path))) {
+            return false;
+        }
+        let before = std::mem::take(&mut self.recents);
+        for (title, path) in recents {
+            let id = before.iter().find(|r| r.path == path).map(|r| r.id);
+            let id = id.unwrap_or_else(|| {
+                self.next_recent += 1;
+                self.next_recent - 1
+            });
+            self.recents.push(Recent { id, title, path });
+        }
+        true
+    }
 }
 
 type Shared = Arc<Mutex<State>>;
@@ -76,23 +117,37 @@ fn push(state: &Shared, command: TrayCommand) {
     }
 }
 
-fn command_for_id(id: i32) -> Option<TrayCommand> {
+fn command_for_id(state: &State, id: i32) -> Option<TrayCommand> {
     match id {
         CMD_OPEN_UI => Some(TrayCommand::OpenUi),
         CMD_NEXT_WALLPAPER => Some(TrayCommand::NextWallpaper),
         CMD_NEXT_PLAYLIST => Some(TrayCommand::NextPlaylist),
+        CMD_PREVIOUS_WALLPAPER => Some(TrayCommand::PreviousWallpaper),
         CMD_TOGGLE_PAUSE => Some(TrayCommand::TogglePause),
         CMD_TOGGLE_MUTE => Some(TrayCommand::ToggleMute),
         CMD_RELOAD => Some(TrayCommand::Reload),
         CMD_EXIT => Some(TrayCommand::Exit),
-        _ => None,
+        _ => state
+            .recents
+            .iter()
+            .find(|recent| recent.id == id)
+            .map(|recent| TrayCommand::OpenRecent(recent.path.clone())),
     }
 }
 
-/// Menu rows in display order as `(id, label, checked)`; a `None` label is a separator.
-fn menu_rows(state: &State) -> Vec<(i32, Option<String>, Option<bool>)> {
+/// Cuts a long title.
+fn shorten(title: &str) -> String {
+    if title.chars().count() <= MAX_TITLE {
+        return title.to_string();
+    }
+    let start: String = title.chars().take(MAX_TITLE - 1).collect();
+    format!("{}…", start.trim_end())
+}
+
+/// Rows of the menu in display order.
+fn menu_rows(state: &State) -> Vec<Row> {
     let labels = &state.labels;
-    let mut rows = Vec::with_capacity(8);
+    let mut rows = Vec::with_capacity(11);
     if state.has_ui {
         rows.push((CMD_OPEN_UI, Some(labels.open_ui.clone()), None));
         rows.push((SEPARATOR_TOP, None, None));
@@ -115,8 +170,18 @@ fn menu_rows(state: &State) -> Vec<(i32, Option<String>, Option<bool>)> {
             Some(labels.next_wallpaper.clone()),
             None,
         ));
+        if !state.recents.is_empty() {
+            rows.push((
+                CMD_PREVIOUS_WALLPAPER,
+                Some(labels.previous_wallpaper.clone()),
+                None,
+            ));
+        }
         if state.has_playlists {
             rows.push((CMD_NEXT_PLAYLIST, Some(labels.next_playlist.clone()), None));
+        }
+        if !state.recents.is_empty() {
+            rows.push((CMD_RECENTS, Some(labels.recents.clone()), None));
         }
     }
     rows.push((CMD_RELOAD, Some(labels.reload.clone()), None));
@@ -125,8 +190,36 @@ fn menu_rows(state: &State) -> Vec<(i32, Option<String>, Option<bool>)> {
     rows
 }
 
-fn row_props(label: Option<&str>, checked: Option<bool>) -> Props {
+/// Rows of the submenu with the recent wallpapers.
+fn recent_rows(state: &State) -> Vec<Row> {
+    state
+        .recents
+        .iter()
+        .map(|recent| (recent.id, Some(shorten(&recent.title)), None))
+        .collect()
+}
+
+/// The rows below `parent` as dbusmenu sends them, `depth` levels of them (-1 for all).
+fn children(state: &State, parent: i32, depth: i32) -> Vec<Value<'static>> {
+    let rows = match parent {
+        _ if depth == 0 => Vec::new(),
+        0 => menu_rows(state),
+        CMD_RECENTS => recent_rows(state),
+        _ => Vec::new(),
+    };
+    rows.into_iter()
+        .map(|row| {
+            let below = children(state, row.0, depth.saturating_sub(1));
+            Value::from(Structure::from((row.0, row_props(&row), below)))
+        })
+        .collect()
+}
+
+fn row_props((id, label, checked): &Row) -> Props {
     let mut props = Props::new();
+    if *id == CMD_RECENTS {
+        props.insert("children-display".into(), Value::from("submenu"));
+    }
     match label {
         // A single `_` marks a mnemonic in dbusmenu labels, so literal ones are doubled.
         Some(label) => {
@@ -138,7 +231,7 @@ fn row_props(label: Option<&str>, checked: Option<bool>) -> Props {
     }
     if let Some(checked) = checked {
         props.insert("toggle-type".into(), Value::from("checkmark"));
-        props.insert("toggle-state".into(), Value::from(i32::from(checked)));
+        props.insert("toggle-state".into(), Value::from(i32::from(*checked)));
     }
     props
 }
@@ -148,9 +241,10 @@ fn item_props(state: &State, id: i32) -> Props {
         return Props::from([("children-display".into(), Value::from("submenu"))]);
     }
     menu_rows(state)
-        .into_iter()
+        .iter()
+        .chain(&recent_rows(state))
         .find(|row| row.0 == id)
-        .map(|(_, label, checked)| row_props(label.as_deref(), checked))
+        .map(row_props)
         .unwrap_or_default()
 }
 
@@ -310,20 +404,7 @@ impl Menu {
         _property_names: Vec<String>,
     ) -> (u32, (i32, Props, Vec<Value<'static>>)) {
         let state = lock(&self.state);
-        let children = if parent_id == 0 && recursion_depth != 0 {
-            menu_rows(&state)
-                .into_iter()
-                .map(|(id, label, checked)| {
-                    Value::from(Structure::from((
-                        id,
-                        row_props(label.as_deref(), checked),
-                        Vec::<Value<'static>>::new(),
-                    )))
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let children = children(&state, parent_id, recursion_depth);
         (
             state.revision,
             (parent_id, item_props(&state, parent_id), children),
@@ -337,7 +418,8 @@ impl Menu {
     ) -> Vec<(i32, Props)> {
         let state = lock(&self.state);
         let ids = if ids.is_empty() {
-            menu_rows(&state).into_iter().map(|row| row.0).collect()
+            let rows = menu_rows(&state).into_iter().chain(recent_rows(&state));
+            rows.map(|row| row.0).collect()
         } else {
             ids
         };
@@ -353,9 +435,11 @@ impl Menu {
     }
 
     fn event(&self, id: i32, event_id: &str, _data: Value<'_>, _timestamp: u32) {
-        if event_id == "clicked"
-            && let Some(command) = command_for_id(id)
-        {
+        if event_id != "clicked" {
+            return;
+        }
+        let command = command_for_id(&lock(&self.state), id);
+        if let Some(command) = command {
             push(&self.state, command);
         }
     }
@@ -367,7 +451,22 @@ impl Menu {
         Vec::new()
     }
 
-    fn about_to_show(&self, _id: i32) -> bool {
+    /// Plasma reads a submenu only when it opens, too late to show it, and not again after a
+    /// change. So it is told to read the recent wallpapers as soon as the menu opens.
+    async fn about_to_show(
+        &self,
+        id: i32,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> bool {
+        let revision = {
+            let state = lock(&self.state);
+            (id == 0 && !state.recents.is_empty()).then_some(state.revision)
+        };
+        if let Some(revision) = revision
+            && let Err(err) = Self::layout_updated(&emitter, revision, CMD_RECENTS).await
+        {
+            tracing::debug!("tray submenu signal failed: {err}");
+        }
         false
     }
 
@@ -425,6 +524,8 @@ impl SystemTrayIcon {
             paused: false,
             muted: false,
             has_playlists: false,
+            recents: Vec::new(),
+            next_recent: FIRST_RECENT,
             labels,
             tooltip: tooltip.to_string(),
             revision: 1,
@@ -468,6 +569,19 @@ impl SystemTrayIcon {
                 return;
             }
             state.has_playlists = has_playlists;
+            state.revision += 1;
+        }
+        self.emit_changes();
+    }
+
+    /// Wallpapers for "Previous Wallpaper" and "Recent Wallpapers" as `(title, path)`, newest
+    /// first; both are hidden without any.
+    pub fn set_recents(&self, recents: Vec<(String, PathBuf)>) {
+        {
+            let mut state = lock(&self.state);
+            if !state.replace_recents(recents) {
+                return;
+            }
             state.revision += 1;
         }
         self.emit_changes();
@@ -606,6 +720,8 @@ mod tests {
             paused,
             muted,
             has_playlists: false,
+            recents: Vec::new(),
+            next_recent: FIRST_RECENT,
             labels: TrayLabels::default(),
             tooltip: String::new(),
             revision: 1,
@@ -628,14 +744,92 @@ mod tests {
 
     #[test]
     fn ids_map_to_commands_and_separators_do_not() {
-        assert_eq!(command_for_id(CMD_EXIT), Some(TrayCommand::Exit));
-        assert_eq!(command_for_id(SEPARATOR_TOP), None);
+        let state = state(true, false, false);
+        assert_eq!(command_for_id(&state, CMD_EXIT), Some(TrayCommand::Exit));
+        assert_eq!(command_for_id(&state, SEPARATOR_TOP), None);
     }
 
     #[test]
     fn literal_underscores_are_not_mnemonics() {
-        let props = row_props(Some("a_b"), None);
+        let props = row_props(&(1, Some("a_b".into()), None));
         assert_eq!(props["label"], Value::from("a__b"));
+    }
+
+    fn recents(names: &[&str]) -> Vec<(String, PathBuf)> {
+        names
+            .iter()
+            .map(|name| (name.to_string(), PathBuf::from(format!("/w/{name}"))))
+            .collect()
+    }
+
+    #[test]
+    fn recent_wallpapers_are_a_submenu_of_the_manager_only() {
+        let mut manager = state(true, false, false);
+        manager.has_playlists = true;
+        assert!(manager.replace_recents(recents(&["Ocean", "City"])));
+        let ids: Vec<i32> = menu_rows(&manager).iter().map(|r| r.0).collect();
+        assert_eq!(
+            ids,
+            [
+                1000, 2000, 1001, 1002, 1005, 1007, 1006, 1008, 1003, 2001, 1004
+            ]
+        );
+        let row = item_props(&manager, CMD_RECENTS);
+        assert_eq!(row["label"], Value::from("Recent Wallpapers"));
+        assert_eq!(row["children-display"], Value::from("submenu"));
+        assert_eq!(
+            item_props(&manager, FIRST_RECENT + 1)["label"],
+            Value::from("City")
+        );
+        assert_eq!(children(&manager, CMD_RECENTS, 1).len(), 2);
+        assert!(children(&manager, CMD_RECENTS, 0).is_empty());
+        assert!(children(&manager, FIRST_RECENT, -1).is_empty());
+
+        // The submenu comes with the menu when all levels are asked for.
+        let below_recents = |depth| {
+            children(&manager, 0, depth)
+                .into_iter()
+                .filter_map(|row| Structure::try_from(row).ok())
+                .find(|row| row.fields()[0] == Value::from(CMD_RECENTS))
+                .and_then(|row| Vec::<Value>::try_from(row.fields()[2].try_clone().ok()?).ok())
+                .map(|below| below.len())
+        };
+        assert_eq!(below_recents(-1), Some(2));
+        assert_eq!(below_recents(2), Some(2));
+        assert_eq!(below_recents(1), Some(0));
+
+        let mut worker = state(false, false, false);
+        worker.replace_recents(recents(&["Ocean"]));
+        let ids: Vec<i32> = menu_rows(&worker).iter().map(|r| r.0).collect();
+        assert_eq!(ids, [1001, 1002, 1003, 2001, 1004]);
+    }
+
+    #[test]
+    fn a_click_opens_the_wallpaper_it_named_after_the_list_changed() {
+        let mut state = state(true, false, false);
+        state.replace_recents(recents(&["Ocean", "City"]));
+        let city = FIRST_RECENT + 1;
+        let open = |name: &str| Some(TrayCommand::OpenRecent(PathBuf::from(format!("/w/{name}"))));
+        assert_eq!(command_for_id(&state, city), open("City"));
+
+        assert!(state.replace_recents(recents(&["Forest", "Ocean", "City"])));
+        assert_eq!(command_for_id(&state, city), open("City"));
+        assert_eq!(command_for_id(&state, FIRST_RECENT + 2), open("Forest"));
+        assert!(!state.replace_recents(recents(&["Forest", "Ocean", "City"])));
+
+        // Gone from the list: the click does nothing, and the number is not used again.
+        assert!(state.replace_recents(recents(&["Desert", "Forest"])));
+        assert_eq!(command_for_id(&state, city), None);
+        assert_eq!(command_for_id(&state, FIRST_RECENT + 3), open("Desert"));
+    }
+
+    #[test]
+    fn long_titles_are_cut() {
+        assert_eq!(shorten("Ocean"), "Ocean");
+        assert_eq!(shorten(&"é".repeat(50)), "é".repeat(50));
+        let cut = shorten(&"é".repeat(51));
+        assert_eq!(cut.chars().count(), 50);
+        assert!(cut.ends_with("é…"));
     }
 
     #[test]

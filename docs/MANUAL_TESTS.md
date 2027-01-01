@@ -303,6 +303,7 @@ cargo build --release -p frame-tools -p frame-ui
 - [ ] **3D `.mdl` Depth-Buffered Scene (`3477054430` — *Cat with headphones on the roof*)**: Double-click *Cat with headphones on the roof* in **Installed** -> verify the 3D cat with pink headphones, rooftop, glowing city windows, and starry sky render cleanly with proper depth occlusion, and moving the mouse across the desktop smoothly turns the cat's head to follow the cursor! Also try WE 3D presets (`Demon Core`, `Neon Sunset`).
 - [ ] **Per-Monitor Independent Wallpapers**: In **Displays**, select a specific monitor and apply a different wallpaper to each monitor (or test CLI `.\target\release\frame-tools.exe run-wallpaper 3477054430 --monitor \\.\DISPLAY1`).
 - [ ] **Playlist Auto-Cycle**: In **Settings**, set **Playlist Auto-Cycle** to `5 min` (optional `Favorites only` + `Shuffle`) and verify wallpapers rotate automatically.
+- [ ] **Shuffle in rounds**: with **Shuffle order** on and a playlist of 5, press **Next Wallpaper** 5 times, with a restart in between: no wallpaper comes twice.
 
 ---
 
@@ -487,6 +488,7 @@ Needs two displays of the same aspect ratio.
 - [ ] Settings, Library: with a proxy `http://host:port`, a YouTube video is added and plays; an address without `http://` is refused with a message.
 - [ ] Change sort, thumbnail size, folder and filters, close to the tray and open again: all are as left.
 - [ ] Filter Results, "With Sound": wallpapers with sound of their own or added music stay; a video whose sound track has nothing on it goes. Still on after a restart.
+- [ ] Filter Results, "Resolution": only wallpapers of the ticked groups stay, web pages under "No fixed resolution". Sort by "Size on disk": the largest is first and each shows its size. Both are as left after a restart.
 - [ ] Settings, Library, "Hide the wallpapers that come with Wallpaper Engine": they leave the library at once, one that plays goes on, and "Next Wallpaper" no longer chooses them. Off: they are back.
 - [ ] Settings, Library, "Favorites from Steam": with the link to a public profile, Import adds its favorites that are in the library and says how many are not; pressed again it adds none. A private profile, a wrong link and no network each give their own message, and no favorite is ever removed.
 - [ ] Ctrl+click and Shift+click pick several wallpapers; the right-click menu adds them to a folder and a playlist, and Escape unpicks.
@@ -546,3 +548,7 @@ Needs two displays of the same aspect ratio.
 ## Pause by hand (Windows)
 
 - [ ] Pause a scene, a video and a web wallpaper from the tray panel: the picture stays. After 10 seconds the memory of `frame-tools.exe` is down (not for web). Play: it goes on from there, without a dark frame. The same with two displays, and with a display plugged in while paused.
+
+## Widgets on Windows 10 (#406)
+
+- [ ] On Windows 10, or Windows 11 23H2: with a wallpaper shown, a widget is seen above the icons and beneath every program, also after Win+D twice, after Explorer was restarted, and when the wallpaper is stopped and started.

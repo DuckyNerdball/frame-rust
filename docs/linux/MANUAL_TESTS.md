@@ -67,6 +67,7 @@ Verify the following on Hyprland with a real session when available.
 | Enable start at login, log out and back in | A single minimized manager restores saved wallpapers |
 | Lock and unlock; suspend and resume | Wallpaper follows the selected pause policies and resumes when allowed |
 | Enable global shortcuts and accept the portal request | The configured actions work; disabling shortcuts releases the session |
+| Copy the lines under the shortcuts in Settings into `hyprland.lua` or `hyprland.conf` | They are in the language of your settings, and the three keys work |
 | Decline the portal request and reopen the manager | Shortcuts remain disabled until explicitly enabled again |
 | Quit from a visible system tray | Manager and wallpaper workers exit cleanly |
 
@@ -169,6 +170,7 @@ Use synthetic or locally owned interactive wallpapers for these manual checks.
 | **Hide the wallpapers that come with Wallpaper Engine** on and off, while one of them plays | They leave the library at once and come back; the one that plays goes on |
 | **Favorites from Steam** in Settings, with a public profile, a private one, a wrong link and no network | The favorites that are in the library are added and none is removed; otherwise a message says why |
 | **Filter Results**, **With Sound** | Wallpapers with sound of their own or added music; no video with an empty sound track |
+| **Filter Results**, **Resolution**, and sorting by **Size on disk** | Only the ticked groups stay; the largest wallpaper is first and each one shows its size; both are as left after a restart |
 
 ## Displays (use real monitors when you can)
 
@@ -185,6 +187,8 @@ Use synthetic or locally owned interactive wallpapers for these manual checks.
 | Check | Expected |
 | --- | --- |
 | Maximize, fullscreen, minimize, Show Desktop | Pauses only for maximized or fullscreen, on that display |
+| **Pause while an app is in use**: a small window, a dialog of it, an empty workspace, the app's own window (not on KDE Plasma) | Pauses for the first two on every display, plays for the others |
+| **Pause all displays together**, two displays: maximize a window on either (GNOME and Hyprland), or make it fullscreen | Both pause |
 | Lock and unlock; suspend and resume | Pauses and comes back |
 | **Pause** and **Resume** in the app or the tray (KDE Plasma, and Hyprland or another layer-shell desktop); plug in a display while paused | The last picture stays, on the new display too, without sound; the wallpaper goes on from there |
 | Power saver on battery; pause on battery | Follows the settings |
@@ -198,7 +202,8 @@ Use synthetic or locally owned interactive wallpapers for these manual checks.
 | Mute in the tray and by shortcut; volume and switch of the wallpaper; master volume, **Mute all wallpaper audio** | The sound follows at once; the wallpaper does not start over |
 | Rotation with and without a playlist | Changes at the chosen interval |
 | A playlist and interval of its own on each display, **Next** on one, **Off (Manual)** | Each display follows its own; **Off** never changes |
-| Ctrl+Alt+P, M, N (GNOME 48+) | Confirmation from GNOME, then they work |
+| Ctrl+Alt+P, M, N, B (GNOME 48+) | Confirmation from GNOME, then they work |
+| Tray menu after a few wallpapers: **Previous Wallpaper** twice, a name in **Recent Wallpapers** (GNOME, KDE Plasma, a bar on Hyprland); start frame-rust again | Back and forth between two; the list opens at the first try, follows each change and is kept |
 | Tray menu; close window; quit | Wallpaper keeps running after close; quit stops it |
 | Start at login, reboot | App starts in the tray with the saved wallpaper |
 | Upgrade the `.deb`, log out and in | Settings kept; extension still on |

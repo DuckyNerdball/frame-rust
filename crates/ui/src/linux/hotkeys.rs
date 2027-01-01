@@ -1,8 +1,9 @@
 //! Global shortcuts through the `org.freedesktop.portal.GlobalShortcuts` portal (GNOME 48+).
 //! The desktop asks the user to confirm the bindings; the preferred triggers are
-//! `Ctrl+Alt+P`, `Ctrl+Alt+M` and `Ctrl+Alt+N` as on Windows. GNOME stores a yes; the app stores
-//! a no ([`GlobalHotkeys::take_refusal`]). Without the portal shortcuts are unavailable and
-//! startup is not affected.
+//! `Ctrl+Alt+P`, `Ctrl+Alt+M` and `Ctrl+Alt+N` as on Windows, and `Ctrl+Alt+B`. GNOME stores a
+//! yes and asks again when there is a new shortcut; the app stores a no
+//! ([`GlobalHotkeys::take_refusal`]). Without the portal shortcuts are unavailable and startup is
+//! not affected.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,9 +31,11 @@ pub enum HotkeyAction {
     ToggleMute,
     /// `Ctrl+Alt+N`: Advance to next wallpaper in active playlist or library.
     NextWallpaper,
+    /// `Ctrl+Alt+B`: Go back to the wallpaper before this one.
+    PreviousWallpaper,
 }
 
-const BINDINGS: [(&str, &str, &str, HotkeyAction); 3] = [
+const BINDINGS: [(&str, &str, &str, HotkeyAction); 4] = [
     (
         "toggle-pause",
         "Pause or resume the wallpaper",
@@ -50,6 +53,12 @@ const BINDINGS: [(&str, &str, &str, HotkeyAction); 3] = [
         "Next wallpaper",
         "CTRL+ALT+n",
         HotkeyAction::NextWallpaper,
+    ),
+    (
+        "previous-wallpaper",
+        "Previous wallpaper",
+        "CTRL+ALT+b",
+        HotkeyAction::PreviousWallpaper,
     ),
 ];
 
@@ -396,7 +405,12 @@ mod tests {
                     .iter()
                     .map(|(id, _)| id.as_str())
                     .collect::<Vec<_>>(),
-                ["toggle-pause", "toggle-mute", "next-wallpaper"]
+                [
+                    "toggle-pause",
+                    "toggle-mute",
+                    "next-wallpaper",
+                    "previous-wallpaper"
+                ]
             );
             let token = <&str>::try_from(&options["handle_token"]).unwrap();
             let request = request_path(header.sender().unwrap().as_str(), token);
@@ -412,7 +426,13 @@ mod tests {
                 .await
                 .unwrap();
             if !self.refuse {
-                for id in ["toggle-pause", "unknown", "toggle-mute", "next-wallpaper"] {
+                for id in [
+                    "toggle-pause",
+                    "unknown",
+                    "toggle-mute",
+                    "next-wallpaper",
+                    "previous-wallpaper",
+                ] {
                     connection
                         .emit_signal(
                             None::<&str>,
@@ -489,7 +509,8 @@ mod tests {
             [
                 HotkeyAction::TogglePause,
                 HotkeyAction::ToggleMute,
-                HotkeyAction::NextWallpaper
+                HotkeyAction::NextWallpaper,
+                HotkeyAction::PreviousWallpaper
             ]
         );
     }

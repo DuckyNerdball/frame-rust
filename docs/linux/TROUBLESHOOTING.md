@@ -80,8 +80,8 @@ To test sound capture, play some music and run `frame-tools probe-audio --second
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| The wallpaper is paused when you do not expect it | A window is maximized or fullscreen on that display, or a power or application rule applies. | Check **Settings**, **Playback & Rules**, and the Pause button. |
-| It keeps playing under a large window | Only maximized (both directions) or fullscreen windows pause it. | Maximize the window, or add an application rule. |
+| The wallpaper is paused when you do not expect it | A window is maximized or fullscreen on that display, **Pause while an app is in use** is on, or a power or application rule applies. | Check **Settings**, **Playback & Rules**, and the Pause button. |
+| It keeps playing under a large window | Only maximized (both directions) or fullscreen windows pause it. | Maximize the window, add an application rule, or turn on **Pause while an app is in use**. |
 | Clicking the wallpaper does nothing | Clicks are not passed to wallpapers on Linux. | None. |
 
 ## High processor, memory or battery use
@@ -107,7 +107,7 @@ To test sound capture, play some music and run `frame-tools probe-audio --second
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Ctrl+Alt+P, M, N do nothing | They need GNOME 48 or newer and your confirmation. Another program may use the same keys. | Check **Enable global shortcuts**, and accept GNOME's question. |
+| Ctrl+Alt+P, M, N, B do nothing | They need GNOME 48 or newer and your confirmation, or keys bound in Hyprland's settings. Another program may use the same keys. | Check **Enable global shortcuts**, and accept GNOME's question. On Hyprland, add the lines shown under the shortcuts in Settings. |
 | No tray icon | The panel may hide the icon or the tray service may be unavailable. | Launch frame-rust again to reopen the window. On Plasma, check the hidden tray icons. On GNOME, enable AppIndicator in **Extensions**. |
 | The window opens despite `--minimized` | Neither the tray nor a second launch could bring the window back, so Frame opened it at startup. | Check that the desktop session is running and the tray is available, then relaunch Frame. |
 | The window closed but the wallpaper keeps running | This is **Minimize to system tray on close**. | Use the tray icon, or open frame-rust again. To quit: **Settings**, **Library & System**, **Quit frame-rust**. |

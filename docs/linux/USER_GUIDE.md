@@ -280,6 +280,13 @@ library, and so out of the rotation. One that is playing stays until you choose 
 added. A video whose sound track has nothing on it is left out; in WebM, MKV, AVI and WMV files
 every sound track counts.
 
+**Filter Results**, **Resolution** leaves only wallpapers in the groups you tick. Sizes in between
+count by their number of pixels, so 2570 x 1434 is in **1440p**. **Ultrawide** is twice as wide as
+high or wider, and **Portrait** is higher than wide. Web pages, programs and scenes in 3D fill any
+display, so they are under **No fixed resolution**.
+
+Sorting by **Size on disk** puts the largest wallpapers first and shows the size on each of them.
+
 ## Try on desktop
 
 To see a wallpaper on your desktop before keeping it, click it and press **Try on desktop** in
@@ -365,12 +372,23 @@ A paused wallpaper uses much less power. Change these in **Settings**, **Playbac
 |---|---|
 | Pause on fullscreen application (only that display) | On |
 | Pause on maximized window (only that display) | On |
+| Pause while an app is in use (every display) | Off |
+| Pause all displays together | Off |
 | Pause in power saver mode (only while on battery) | On |
 | Pause on battery power | Off |
 | Free GPU memory when paused | Off |
 
 It also pauses when the screen is locked. A window counts as maximized only when it is maximized
 both across and up and down.
+
+**Pause while an app is in use** lets the wallpaper play only while no window has the focus, for
+example on an empty workspace. On Hyprland, and on GNOME without desktop icons, a window keeps the
+focus when you click the wallpaper next to it. The window of frame-rust and programs with a **Keep
+Running** rule do not pause the wallpaper. With **Pause all displays together**, a fullscreen or
+maximized window on one display pauses the others too.
+
+KDE Plasma does not tell frame-rust about windows. The rules about windows and programs do nothing
+there, and the settings leave these two out.
 
 **Application rules** act while a program is in front: **Pause**, **Keep Running** or **Mute
 Audio**. Type the program name without `.exe`, for example `firefox`, `obs` or `vlc`.
@@ -386,7 +404,9 @@ Open **Settings**, **Playlists & Hotkeys**.
    Apply**.
 
 With no active playlist, rotation uses the whole library, or only favorites if **Favorites only
-when no playlist is active** is on. **Shuffle order** is on by default.
+when no playlist is active** is on. **Shuffle order** is on by default: every wallpaper of the list is
+shown once, in random order, before one comes again, also across restarts. One you choose yourself
+counts too.
 
 Under **Per-display playlists**, or on the **Displays** page, each display can have its own playlist
 and interval, or none (**Off (Manual)**). **Next** moves only that display on. Once a display has its
@@ -402,11 +422,32 @@ rotation off and across restarts. Turn off the displays that are not OLED.
 | Ctrl + Alt + P | Pause or resume |
 | Ctrl + Alt + M | Mute or unmute |
 | Ctrl + Alt + N | Next wallpaper |
+| Ctrl + Alt + B | Previous wallpaper; again goes back to the newer one |
 
-These work everywhere on GNOME 48 and newer. GNOME asks you once to confirm them.
-**Cancel** turns **Enable global shortcuts** off; you can turn it on again at any time in
-**Settings**, **Playlists & Hotkeys**. On GNOME 46 and 47
-they do not work, even though the Settings page still lists them.
+These work everywhere on GNOME 48 and newer. GNOME asks you once to confirm them, and again when an
+update adds one. **Cancel** turns **Enable global shortcuts** off; you can turn it on again at any
+time in **Settings**, **Playlists & Hotkeys**. On GNOME 46 and 47 they do not work, even though the
+Settings page still lists them.
+
+Hyprland leaves the keys to you. **Settings**, **Hotkeys** shows the lines to add to its
+settings, with a button to copy them. For `hyprland.lua`:
+
+```lua
+hl.bind("CTRL + ALT + P", hl.dsp.global("io.github.frame_rust.Manager:toggle-pause"))
+hl.bind("CTRL + ALT + M", hl.dsp.global("io.github.frame_rust.Manager:toggle-mute"))
+hl.bind("CTRL + ALT + N", hl.dsp.global("io.github.frame_rust.Manager:next-wallpaper"))
+```
+
+For `hyprland.conf`, which Hyprland 0.56 and older can use:
+
+```ini
+bind = CTRL ALT, P, global, io.github.frame_rust.Manager:toggle-pause
+bind = CTRL ALT, M, global, io.github.frame_rust.Manager:toggle-mute
+bind = CTRL ALT, N, global, io.github.frame_rust.Manager:next-wallpaper
+```
+
+This needs `xdg-desktop-portal-hyprland`. `hyprctl globalshortcuts` lists the three while
+frame-rust runs.
 
 Inside the app window: **/** searches, **Space** pauses, **Esc** closes menus.
 
@@ -415,6 +456,11 @@ Inside the app window: **/** searches, **Space** pauses, **Esc** closes menus.
 The icon sits at the top right of the screen. Its menu has **Open frame-rust**, **Pause**,
 **Mute**, **Next Wallpaper**, **Reload** and **Exit**. Ubuntu shows it through its AppIndicator
 extension, which is on by default.
+
+Once you have changed the wallpaper, there are two more entries. **Previous Wallpaper** goes back to
+the one before, and a second time returns. **Recent Wallpapers** lists the last ten; click one to
+show it again. A wallpaper you only tried is not in the list. If each display has its own wallpaper,
+both are about the **Default display**, or about the first one if that is **All Displays**.
 
 Closing the window keeps the wallpaper running (**Minimize to system tray on close**). Without a
 tray icon, open frame-rust again to get the window back. To quit: **Settings**, **Library &

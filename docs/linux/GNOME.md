@@ -94,6 +94,7 @@ The worker uses the same pause settings and rules as on Windows:
 | Trigger | Source on Linux |
 |---|---|
 | Maximized or fullscreen window (per monitor or all) | the extension: windows on the active workspace that are not minimized |
+| App in use (off by default) | the focused window; a dialog counts as its application, frame-rust's own window does not count |
 | Screen lock | the extension, and logind `LockedHint` of the session |
 | Battery Saver | power-profiles-daemon profile `power-saver` **while** UPower reports `OnBattery` |
 | On battery | UPower `OnBattery` |

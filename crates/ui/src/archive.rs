@@ -24,6 +24,8 @@ pub struct ExtractedArchive {
     pub title: String,
     /// Detected wallpaper type label (`Live2D`, `Scene`, `Web`, `Video`, `Application`).
     pub kind_label: &'static str,
+    /// How many wallpapers it is: more than one for an archive of pictures or videos.
+    pub wallpapers: usize,
 }
 
 /// Returns `true` if `path` has a supported archive extension (`.zip` or `.7z`).
@@ -112,7 +114,15 @@ pub fn extract_wallpaper_archive_into(
     // Keep the archive's own `project.json`; otherwise write one so `scan_wallpaper_library`
     // discovers the folder under `downloads/`.
     let title = project_title(&dest_dir).unwrap_or_else(|| derive_title(stem, &found.rel_entry));
-    if !is_lively && !dest_dir.join("project.json").is_file() {
+    let bare = !is_lively && !dest_dir.join("project.json").is_file();
+    let collection = (bare && found.we_type == "video")
+        .then(|| lay_out_collection(&dest_dir))
+        .transpose()
+        .inspect_err(|_| {
+            let _ = fs::remove_dir_all(&dest_dir);
+        })?
+        .flatten();
+    if bare && collection.is_none() {
         let mut preview_rel = find_preview_image(&dest_dir);
         if preview_rel.is_none()
             && found.we_type == "live2d"
@@ -122,6 +132,10 @@ pub fn extract_wallpaper_archive_into(
             )
         {
             preview_rel = Some("preview.png".to_string());
+        }
+        // A picture is its own preview.
+        if preview_rel.is_none() && has_extension(&found.rel_entry, PICTURES) {
+            preview_rel = Some(found.rel_entry.clone());
         }
         write_wrapper_project_json(
             &dest_dir,
@@ -147,6 +161,7 @@ pub fn extract_wallpaper_archive_into(
         wallpaper_dir: final_dir,
         title,
         kind_label: found.kind_label,
+        wallpapers: collection.unwrap_or(1),
     })
 }
 
@@ -446,6 +461,61 @@ fn detect_extracted_entry(root: &Path) -> Option<DetectedEntry> {
         });
     }
     None
+}
+
+const PICTURES: &[&str] = &["gif", "png", "jpg", "jpeg", "webp", "bmp"];
+
+fn has_extension(name: &str, extensions: &[&str]) -> bool {
+    Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| extensions.iter().any(|x| x.eq_ignore_ascii_case(e)))
+}
+
+/// An archive that is no wallpaper by itself but holds several pictures or videos: puts them all
+/// into `root`, where the library finds each one as it does in any folder, and returns how many.
+/// `None` for a single one, which may have a picture beside it.
+fn lay_out_collection(root: &Path) -> Result<Option<usize>, String> {
+    let mut files = Vec::new();
+    collect_files(root, root, 0, 5, &mut files);
+    files.sort();
+    let stem = |name: &str| {
+        Path::new(name)
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default()
+    };
+    files.retain(|f| has_extension(f, frame_scene::VIDEO_EXTENSIONS) || has_extension(f, PICTURES));
+    // The library leaves these out too.
+    let shown = || {
+        files
+            .iter()
+            .filter(|f| !matches!(stem(f).as_str(), "preview"))
+    };
+    let count = shown().count();
+    let videos = shown()
+        .filter(|f| has_extension(f, frame_scene::VIDEO_EXTENSIONS))
+        .count();
+    if count < 2 || (count, videos) == (2, 1) {
+        return Ok(None);
+    }
+    for name in files.iter().filter(|name| name.contains('/')) {
+        let from = root.join(name);
+        let (base, extension) = (
+            from.file_stem().unwrap_or_default().to_string_lossy(),
+            from.extension().unwrap_or_default().to_string_lossy(),
+        );
+        // Two folders can have a file of the same name.
+        let to = (1..)
+            .map(|n| match n {
+                1 => root.join(format!("{base}.{extension}")),
+                _ => root.join(format!("{base} ({n}).{extension}")),
+            })
+            .find(|to| !to.exists())
+            .unwrap_or_else(|| from.clone());
+        fs::rename(&from, &to).map_err(|e| format!("Failed to move `{name}`: {e}"))?;
+    }
+    Ok(Some(count))
 }
 
 fn find_preview_image(root: &Path) -> Option<String> {
@@ -836,5 +906,53 @@ mod tests {
             }
         }
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn an_archive_of_pictures_brings_them_all() {
+        use std::io::Write as _;
+        let root =
+            std::env::temp_dir().join(format!("frame-rust-archive-many-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let make = |name: &str, files: &[&str]| {
+            let path = root.join(name);
+            let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
+            for file in files {
+                zip.start_file(*file, zip::write::SimpleFileOptions::default())
+                    .unwrap();
+                zip.write_all(file.as_bytes()).unwrap();
+            }
+            zip.finish().unwrap();
+            extract_wallpaper_archive_into(&path, &root.join("downloads")).unwrap()
+        };
+        let many = make(
+            "many.zip",
+            &[
+                "a.jpg",
+                "day/b.PNG",
+                "day/preview.png",
+                "night/b.PNG",
+                "notes.txt",
+            ],
+        );
+        assert_eq!(many.wallpapers, 3);
+        let found =
+            frame_scene::scan_wallpaper_library(std::slice::from_ref(&many.wallpaper_dir), None);
+        let titles: Vec<_> = found
+            .entries
+            .iter()
+            .filter(|e| e.dir.starts_with(&many.wallpaper_dir))
+            .map(|e| e.title.as_str())
+            .collect();
+        assert_eq!(titles, ["a", "b", "b (2)"]);
+
+        // One picture, and a video with its poster, are one wallpaper.
+        let one = make("one.zip", &["sea/only.jpg"]);
+        assert_eq!(one.wallpapers, 1);
+        let project = frame_scene::WallpaperProject::load_from_dir(&one.wallpaper_dir).unwrap();
+        assert_eq!(project.preview.as_deref(), Some("sea/only.jpg"));
+        assert_eq!(make("film.zip", &["film.mp4", "film.jpg"]).wallpapers, 1);
+        let _ = fs::remove_dir_all(&root);
     }
 }

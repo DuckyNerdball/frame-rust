@@ -20,9 +20,13 @@ const RETRY_INTERVAL: Duration = Duration::from_secs(1);
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 const SNAPSHOT_REQUEST: &[u8] = b"[[BATCH]]j/monitors;j/clients;j/activewindow";
 
-#[derive(Deserialize, Default)]
+/// Up to 0.56 the key of a workspace is `id`, and an `id` of 0 means none. Since 0.57 the key is
+/// `address`, empty for none, and only numbered workspaces still have an `id`.
+#[derive(Deserialize, Default, PartialEq)]
+#[serde(default)]
 struct Workspace {
     id: i64,
+    address: String,
 }
 
 #[derive(Deserialize)]
@@ -56,9 +60,9 @@ impl Client {
             && !self.hidden
             && self.monitor == monitor.id
             && (self.pinned
-                || self.workspace.id == monitor.active_workspace.id
-                || (monitor.special_workspace.id != 0
-                    && self.workspace.id == monitor.special_workspace.id))
+                || self.workspace == monitor.active_workspace
+                || (monitor.special_workspace != Workspace::default()
+                    && self.workspace == monitor.special_workspace))
     }
 
     // Compositor-internal fullscreen mode: 1 = maximized, 2 = fullscreen, 3 = both.
@@ -131,6 +135,26 @@ pub(crate) fn socket_directory() -> Option<PathBuf> {
 
 fn query(path: &Path) -> Option<ShellState> {
     parse_snapshot(&query_bytes(path, SNAPSHOT_REQUEST, MAX_RESPONSE_BYTES)?)
+}
+
+/// The language of the settings Hyprland runs with; `None` without an answer.
+pub(crate) fn query_config_language(path: &Path) -> Option<&'static str> {
+    query_bytes(path, b"j/status", 4096).map(|report| parse_config_language(&report))
+}
+
+/// `"lua"`, `"conf"`, or `"unknown"` for a version that does not know the request. Lua came with
+/// 0.55, and 0.57 reads nothing else.
+fn parse_config_language(report: &[u8]) -> &'static str {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Status {
+        config_provider: String,
+    }
+    match serde_json::from_slice::<Status>(report) {
+        Ok(status) if status.config_provider.eq_ignore_ascii_case("lua") => "lua",
+        Ok(_) => "conf",
+        Err(_) => "unknown",
+    }
 }
 
 #[derive(Deserialize)]
@@ -298,6 +322,21 @@ mod tests {
     }
 
     #[test]
+    fn the_language_of_the_settings() {
+        for (report, language) in [
+            (r#"{"configProvider": "lua", "backend": "drm"}"#, "lua"),
+            (
+                r#"{"configProvider": "hyprlang", "backend": "drm"}"#,
+                "conf",
+            ),
+            ("unknown request", "unknown"),
+        ] {
+            assert_eq!(parse_config_language(report.as_bytes()), language);
+        }
+        assert_eq!(query_config_language(Path::new("/nonexistent")), None);
+    }
+
+    #[test]
     fn visible_fullscreen_and_maximized_windows_are_independent_of_focus() {
         let clients = r#"[
           {"address":"a", "class":"player", "mapped":true,"hidden":false,"monitor":0,"workspace":{"id":1},"fullscreen":2},
@@ -341,6 +380,60 @@ mod tests {
                 .all(|monitor| !monitor.fullscreen && !monitor.maximized)
         );
         assert!(state.focus.is_none());
+    }
+
+    #[test]
+    fn workspaces_without_an_id_are_told_apart_by_address() {
+        // Hyprland 0.57: a numbered and a named workspace, the second under a special one.
+        let monitors = r#"[
+          {"id":0, "name":"eDP-1", "activeWorkspace":{"address":"1","id":1,"type":"normal","name":"1"},
+           "specialWorkspace":{"address":"","type":"","name":""}},
+          {"id":1, "name":"DP-2", "activeWorkspace":{"address":"work","type":"normal","name":"work"},
+           "specialWorkspace":{"address":"special:magic","type":"special","name":"special:magic"}}
+        ]"#;
+        let covered = |monitor: u8, workspace: &str| {
+            let clients = format!(
+                r#"[{{"address":"a","class":"editor","mapped":true,"hidden":false,"monitor":{monitor},"workspace":{workspace},"fullscreen":1}}]"#
+            );
+            let raw = format!("{monitors}\n\n{clients}\n\n{{\"address\":\"a\"}}");
+            let state = parse_snapshot(raw.as_bytes()).expect("valid IPC report");
+            assert_eq!(state.monitors.len(), 2);
+            let maximized = state.monitors[usize::from(monitor)].maximized;
+            assert_eq!(state.focus.is_some(), maximized);
+            maximized
+        };
+        assert!(covered(
+            0,
+            r#"{"address":"1","id":1,"type":"normal","name":"1"}"#
+        ));
+        assert!(!covered(
+            0,
+            r#"{"address":"2","id":2,"type":"normal","name":"2"}"#
+        ));
+        assert!(!covered(
+            0,
+            r#"{"address":"mail","type":"normal","name":"mail"}"#
+        ));
+        assert!(!covered(
+            0,
+            r#"{"address":"special:magic","type":"special","name":"special:magic"}"#
+        ));
+        assert!(covered(
+            1,
+            r#"{"address":"work","type":"normal","name":"work"}"#
+        ));
+        assert!(!covered(
+            1,
+            r#"{"address":"mail","type":"normal","name":"mail"}"#
+        ));
+        assert!(covered(
+            1,
+            r#"{"address":"special:magic","type":"special","name":"special:magic"}"#
+        ));
+        assert!(!covered(
+            1,
+            r#"{"address":"special:notes","type":"special","name":"special:notes"}"#
+        ));
     }
 
     #[test]

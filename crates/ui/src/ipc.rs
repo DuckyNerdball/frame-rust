@@ -347,6 +347,11 @@ pub enum UiRequest {
         /// Wallpaper folders and files.
         paths: Vec<String>,
     },
+    /// Find out how large wallpapers are, in pixels and on disk, for the library's filter and sort.
+    Measure {
+        /// Wallpaper folders and files.
+        paths: Vec<String>,
+    },
     /// Add the folders and screen playlists of Wallpaper Engine to the library (#224).
     ImportWallpaperEngine,
     /// Add the favorites of a Steam profile to the ones here.
@@ -492,6 +497,9 @@ pub enum UiRequest {
         /// Link of the Steam profile to import favorites from, empty for none.
         #[serde(default)]
         steam_profile: Option<String>,
+        /// Alignment of pictures and videos that have none of their own.
+        #[serde(default)]
+        default_alignment: Option<String>,
         /// Extra custom library directories.
         extra_library_dirs: Vec<String>,
     },
@@ -1056,6 +1064,9 @@ pub struct UiSettingsDto {
     pub platform: &'static str,
     #[cfg(target_os = "linux")]
     pub plasma: bool,
+    /// On Hyprland the language of its settings: `"lua"`, `"conf"` or `"unknown"`.
+    #[cfg(target_os = "linux")]
+    pub hyprland: Option<&'static str>,
     /// UI language code (`"en"`, `"zh-CN"`, `"zh-TW"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, `"fr"`, or `"ru"`).
     pub language: String,
     /// Quality preset identifier (`"low"`, `"medium"`, `"high"`, `"ultra"`, or `"custom"`).
@@ -1171,6 +1182,8 @@ pub struct UiSettingsDto {
     pub youtube_proxy: String,
     /// Link of the Steam profile to import favorites from, empty for none.
     pub steam_profile: String,
+    /// Alignment of pictures and videos that have none of their own.
+    pub default_alignment: String,
     /// Custom library folder paths.
     pub extra_library_dirs: Vec<String>,
     /// Built-in Now Playing / Music wallpaper toggles.
@@ -1183,6 +1196,8 @@ impl From<&AppSettings> for UiSettingsDto {
             platform: std::env::consts::OS,
             #[cfg(target_os = "linux")]
             plasma: frame_desktop_host::DesktopHost::is_plasma_session(),
+            #[cfg(target_os = "linux")]
+            hyprland: frame_desktop_host::DesktopHost::hyprland_config_language(),
             language: s.language.clone(),
             quality_preset: s.quality_preset.clone(),
             target_fps: s.target_fps,
@@ -1243,6 +1258,7 @@ impl From<&AppSettings> for UiSettingsDto {
             playlist_change_on_start: s.playlist_change_on_start,
             youtube_proxy: s.youtube_proxy.clone(),
             steam_profile: s.steam_profile.clone(),
+            default_alignment: s.default_alignment.clone(),
             we_assets_override: s
                 .we_assets_override
                 .as_ref()
@@ -1465,13 +1481,7 @@ fn imported_path_to_ui(
 
         let disp = settings
             .explicit_display_override_for_path(path)
-            .unwrap_or_else(|| {
-                let mut d = frame_scene::WallpaperDisplayOverride::default();
-                if wallpaper_type == "Live2D" {
-                    d.alignment = "contain".to_string();
-                }
-                d
-            });
+            .unwrap_or_else(|| display_without_own(settings, &wallpaper_type));
         return Some(UiWallpaperItem {
             key: key.to_string(),
             id: format!("local:{}", title.to_ascii_lowercase().replace(' ', "_")),
@@ -1568,13 +1578,7 @@ fn imported_path_to_ui(
 
     let disp = settings
         .explicit_display_override_for_path(path)
-        .unwrap_or_else(|| {
-            let mut d = frame_scene::WallpaperDisplayOverride::default();
-            if wallpaper_type == "Live2D" {
-                d.alignment = "contain".to_string();
-            }
-            d
-        });
+        .unwrap_or_else(|| display_without_own(settings, wallpaper_type));
     Some(UiWallpaperItem {
         key: key.to_string(),
         id: format!("file.{ext}"),
@@ -1660,13 +1664,7 @@ fn wallpaper_entry_to_ui(
     let audio_ov = settings.audio_override_for_path(&entry.dir);
     let disp = settings
         .explicit_display_override_for_path(&entry.dir)
-        .unwrap_or_else(|| {
-            let mut d = frame_scene::WallpaperDisplayOverride::default();
-            if entry.wallpaper_type == frame_scene::WallpaperType::Live2D {
-                d.alignment = "contain".to_string();
-            }
-            d
-        });
+        .unwrap_or_else(|| display_without_own(settings, entry.type_label()));
     let description = entry
         .project
         .description
@@ -1819,6 +1817,20 @@ fn is_standalone_workshop_copy(canon_target: &Path) -> bool {
             name.starts_with("appmanifest_") && name.ends_with(".acf")
         })
     })
+}
+
+/// How a wallpaper of this type is shown that has no settings of its own.
+fn display_without_own(
+    settings: &AppSettings,
+    wallpaper_type: &str,
+) -> frame_scene::WallpaperDisplayOverride {
+    let mut display = frame_scene::WallpaperDisplayOverride::default();
+    match wallpaper_type {
+        "Live2D" => display.alignment = "contain".to_string(),
+        "Video" | "Image" | "GIF" => display.alignment.clone_from(&settings.default_alignment),
+        _ => {}
+    }
+    display
 }
 
 fn property_to_ui(key: &str, prop: &ProjectProperty) -> Option<UiPropertyItem> {
@@ -2206,6 +2218,9 @@ mod tests {
         let sound: UiRequest =
             serde_json::from_str(r#"{"cmd":"findSound","paths":["C:\\wp\\123"]}"#).unwrap();
         assert!(matches!(sound, UiRequest::FindSound { paths } if paths == ["C:\\wp\\123"]));
+        let measure: UiRequest =
+            serde_json::from_str(r#"{"cmd":"measure","paths":["C:\\wp\\123"]}"#).unwrap();
+        assert!(matches!(measure, UiRequest::Measure { paths } if paths == ["C:\\wp\\123"]));
 
         let arrange: UiRequest = serde_json::from_str(r#"{"cmd":"openDisplaySettings"}"#).unwrap();
         assert!(matches!(arrange, UiRequest::OpenDisplaySettings));
