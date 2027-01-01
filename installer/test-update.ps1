@@ -54,7 +54,9 @@ function Assert-Installed([string]$folder, [string]$version, [switch]$Old) {
     foreach ($other in $folders | Where-Object { $_ -ne $folder }) {
         if (Test-Path -LiteralPath (Join-Path $other 'frame-rust.exe')) { throw "a second copy is in $other" }
     }
-    $target = (New-Object -ComObject WScript.Shell).CreateShortcut($startShortcut).TargetPath
+    # Not WScript.Shell, which cannot read letters outside the system's code page.
+    $menu = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $startShortcut))
+    $target = $menu.ParseName((Split-Path $startShortcut -Leaf)).GetLink.Path
     if ($target -ne (Join-Path $folder 'frame-rust.exe')) { throw "the start menu opens $target" }
     if (-not $Old -and (Get-NotedFolder) -ne "$folder\") { throw "the noted folder is '$(Get-NotedFolder)'" }
 }
