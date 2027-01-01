@@ -201,7 +201,8 @@ Use synthetic or locally owned interactive wallpapers for these manual checks.
 | Mute in the tray and by shortcut; volume and switch of the wallpaper; master volume, **Mute all wallpaper audio** | The sound follows at once; the wallpaper does not start over |
 | Rotation with and without a playlist | Changes at the chosen interval |
 | A playlist and interval of its own on each display, **Next** on one, **Off (Manual)** | Each display follows its own; **Off** never changes |
-| Ctrl+Alt+P, M, N (GNOME 48+) | Confirmation from GNOME, then they work |
+| Ctrl+Alt+P, M, N, B (GNOME 48+) | Confirmation from GNOME, then they work |
+| Tray menu after a few wallpapers: **Previous Wallpaper** twice, a name in **Recent Wallpapers** (GNOME, KDE Plasma, a bar on Hyprland); start frame-rust again | Back and forth between two; the list opens at the first try, follows each change and is kept |
 | Tray menu; close window; quit | Wallpaper keeps running after close; quit stops it |
 | Start at login, reboot | App starts in the tray with the saved wallpaper |
 | Upgrade the `.deb`, log out and in | Settings kept; extension still on |

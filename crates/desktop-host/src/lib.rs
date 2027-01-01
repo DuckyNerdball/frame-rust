@@ -179,8 +179,8 @@ pub enum SurfaceCompositionHint {
 }
 
 #[cfg(any(windows, target_os = "linux"))]
-/// User action triggered from the Windows system tray icon menu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// User action triggered from the system tray icon menu.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrayCommand {
     /// User clicked "Open frame-rust" or double-clicked the tray icon in UI mode.
     OpenUi,
@@ -188,6 +188,12 @@ pub enum TrayCommand {
     NextWallpaper,
     /// User clicked "Next Playlist" (offered once a playlist has wallpapers).
     NextPlaylist,
+    /// User clicked "Previous Wallpaper" (offered once there is one).
+    #[cfg(target_os = "linux")]
+    PreviousWallpaper,
+    /// User clicked this wallpaper in "Recent Wallpapers".
+    #[cfg(target_os = "linux")]
+    OpenRecent(std::path::PathBuf),
     /// User clicked "Pause Wallpaper" / "Resume Wallpaper".
     TogglePause,
     /// User clicked "Mute Audio" / "Unmute Audio".
@@ -540,6 +546,12 @@ pub struct TrayLabels {
     pub next_wallpaper: String,
     /// Switch the rotation to the next playlist.
     pub next_playlist: String,
+    /// Go back to the wallpaper before this one.
+    #[cfg(target_os = "linux")]
+    pub previous_wallpaper: String,
+    /// Submenu with the wallpapers shown before.
+    #[cfg(target_os = "linux")]
+    pub recents: String,
     /// Reload the active wallpaper.
     pub reload: String,
     /// Exit the application.
@@ -557,6 +569,10 @@ impl Default for TrayLabels {
             unmute: "Unmute".to_string(),
             next_wallpaper: "Next Wallpaper".to_string(),
             next_playlist: "Next Playlist".to_string(),
+            #[cfg(target_os = "linux")]
+            previous_wallpaper: "Previous Wallpaper".to_string(),
+            #[cfg(target_os = "linux")]
+            recents: "Recent Wallpapers".to_string(),
             reload: "Reload".to_string(),
             exit: "Exit".to_string(),
         }

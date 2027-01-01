@@ -1326,6 +1326,8 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
             if let Some(ref mut t) = tray {
                 for cmd in t.poll_commands() {
                     match cmd {
+                        #[cfg(target_os = "linux")]
+                        TrayCommand::PreviousWallpaper | TrayCommand::OpenRecent(_) => {}
                         TrayCommand::OpenUi
                         | TrayCommand::NextWallpaper
                         | TrayCommand::NextPlaylist

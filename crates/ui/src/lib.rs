@@ -29,8 +29,7 @@ mod linux;
 mod measure;
 mod paste;
 pub mod protocol;
-/// Recent wallpapers of the Windows tray menu.
-#[cfg(any(windows, test))]
+/// Recent wallpapers of the tray menu.
 mod recents;
 #[cfg(any(windows, target_os = "linux"))]
 mod shuffle;
