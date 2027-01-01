@@ -724,6 +724,8 @@
   "settings.syncWindowsLockscreenDesc": "Ставить на экран блокировки Windows кадр живых обоев (при выключении вернётся прежнее изображение)",
   "settings.syncWindowsWallpaper": "Менять фон рабочего стола Windows",
   "settings.syncWindowsWallpaperDesc": "Ставить фоном Windows кадр живых обоев (при выключении вернётся прежний фон)",
+  "settings.accentFollows": "Windows может брать из него цвет элементов: выберите для него «Автоматически».",
+  "settings.openColors": "Открыть цвета Windows",
   "settings.tab.playback": "Воспроизведение и правила",
   "settings.tab.hotkeys": "Горячие клавиши",
   "settings.tab.quality": "Качество и производительность",

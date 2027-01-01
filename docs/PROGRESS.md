@@ -1,6 +1,7 @@
 # Project Progress
 
 ## Current Phase
+- **Accent color (#410)** — no code of our own: with "Match Windows desktop wallpaper" on and Windows' accent color on Automatic, Windows takes the color from the still (checked with a red and a green picture). The setting says so and opens the Windows page.
 - **Install folder (#408)** — the installer asks for a folder and notes it in `HKCU\Software\frame-rust\InstallFolder`; updates go there without asking, and the app knows an installed copy by it. `installer/test-update.ps1` covers 3.9.0 as released, a chosen folder, a later move and a missing drive. Windows Installer never replaces a file with one of a lower file version: a future `libmpv-2.dll` must not have a lower version than 2.0.0.0.
 - **Unreleased (2027-01-01)** — `#406` widgets were never seen on Windows 10 and on Windows 11 before 24H2 while a wallpaper was shown: there the icons lie in a window of their own above `Progman`, which owned the widgets. They now belong to that window and are kept right above it. Tested with windows that stand in for that desktop; not tried on a real Windows 10.
 - **Unreleased (2027-01-01)** — `#409` an archive of several pictures or videos brings them all, and a single picture is its own preview. `#389` an alignment for pictures and videos that have none of their own (Settings, Library & System).

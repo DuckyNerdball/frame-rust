@@ -120,6 +120,8 @@ pub enum UiRequest {
     RefreshLibrary,
     /// Open the system's display settings, where monitors are arranged.
     OpenDisplaySettings,
+    /// The Windows page with the accent color, which can follow the desktop picture (#410).
+    OpenColorSettings,
     /// The setup notice's **Enable** button (GNOME Shell extension).
     #[cfg(target_os = "linux")]
     EnableGnomeExtension,
@@ -2224,6 +2226,8 @@ mod tests {
 
         let arrange: UiRequest = serde_json::from_str(r#"{"cmd":"openDisplaySettings"}"#).unwrap();
         assert!(matches!(arrange, UiRequest::OpenDisplaySettings));
+        let colors: UiRequest = serde_json::from_str(r#"{"cmd":"openColorSettings"}"#).unwrap();
+        assert!(matches!(colors, UiRequest::OpenColorSettings));
 
         let lang: UiRequest =
             serde_json::from_str(r#"{"cmd":"setLanguage","language":"zh-CN"}"#).unwrap();

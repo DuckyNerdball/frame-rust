@@ -552,6 +552,8 @@
   "settings.syncWindowsLockscreenDesc": "將 Windows 鎖定螢幕圖像設為目前動態桌布的靜態畫面（關閉時恢復原桌布）",
   "settings.syncWindowsWallpaper": "同步 Windows 靜態桌面桌布",
   "settings.syncWindowsWallpaperDesc": "將 Windows 靜態桌布設為目前動態桌布的靜態畫面（關閉時恢復原桌布）",
+  "settings.accentFollows": "Windows 可以從中擷取輔色：將「輔色」設為「自動」。",
+  "settings.openColors": "開啟 Windows 色彩設定",
   "settings.tab.playback": "播放和規則",
   "settings.tab.hotkeys": "快速鍵",
   "settings.tab.quality": "畫質和性能",
