@@ -123,7 +123,7 @@ Assert-Installed $usual '3.9.0' -Old
 # The worker and the video library as released. Windows Installer compares file versions: a
 # stand-in without one counts as older than the installed file and would not be put in its place.
 Copy-Item (Join-Path $usual 'bin\*') (Join-Path $stage 'bin')
-$first, $next, $third, $last = '99.0.1', '99.0.2', '99.0.3', '99.0.4' | ForEach-Object { New-Msi $_ }
+$first, $next, $third, $fourth, $last = '99.0.1', '99.0.2', '99.0.3', '99.0.4', '99.0.5' | ForEach-Object { New-Msi $_ }
 # Fresh install creates the desktop shortcut; deleting it before updating must keep it absent (#291).
 if (-not (Test-Path $desktopShortcut)) { throw 'fresh install did not create desktop shortcut' }
 Remove-Item -Force $desktopShortcut
@@ -144,11 +144,11 @@ Assert-Installed $chosen '99.0.2'
 Update-InApp $chosen $third
 Assert-Installed $chosen '99.0.3'
 
-Write-Host '== another folder chosen later moves it, and is kept from then on'
-Invoke-Msi "/i `"$third`" /qn /norestart INSTALLFOLDER=`"$second`""
-Assert-Installed $second '99.0.3'
-Update-InApp $second $last
+Write-Host '== another folder chosen in a newer installer moves it, and is kept from then on'
+Invoke-Msi "/i `"$fourth`" /qn /norestart INSTALLFOLDER=`"$second`""
 Assert-Installed $second '99.0.4'
+Update-InApp $second $last
+Assert-Installed $second '99.0.5'
 Uninstall
 
 Write-Host '== a noted folder on a drive that is gone is not used'

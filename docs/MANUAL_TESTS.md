@@ -552,3 +552,9 @@ Needs two displays of the same aspect ratio.
 ## Widgets on Windows 10 (#406)
 
 - [ ] On Windows 10, or Windows 11 23H2: with a wallpaper shown, a widget is seen above the icons and beneath every program, also after Win+D twice, after Explorer was restarted, and when the wallpaper is stopped and started.
+
+## Install folder (#408)
+
+- [ ] Run the installer, pick another folder with Change, finish: the program starts from there.
+- [ ] Run a newer installer by hand: the folder page already shows that folder.
+- [ ] Update from Settings: only a progress bar, no folder page, the program starts again from the same folder.
