@@ -784,6 +784,9 @@ pub struct AppSettings {
     /// Link of the Steam profile whose favorites can be imported, empty for none.
     #[serde(default)]
     pub steam_profile: String,
+    /// Alignment of pictures and videos that have none of their own.
+    #[serde(default = "default_alignment")]
+    pub default_alignment: String,
     /// Move every rotating display on to its next wallpaper when the app starts.
     #[serde(default)]
     pub playlist_change_on_start: bool,
@@ -879,6 +882,7 @@ impl Default for AppSettings {
             shortcuts: Vec::new(),
             youtube_proxy: String::new(),
             steam_profile: String::new(),
+            default_alignment: default_alignment(),
             playlist_change_on_start: false,
             hide_foldered_in_all: false,
             hide_we_presets: false,
@@ -1186,14 +1190,31 @@ impl AppSettings {
         *self == other
     }
 
-    /// Returns the saved per-wallpaper alignment & playback speed override (default `cover`, `1.0`).
+    /// Returns the saved per-wallpaper alignment & playback speed override (default
+    /// [`Self::default_alignment`] for pictures and videos, else `cover`, and `1.0`).
     #[must_use]
     pub fn display_override_for_path(&self, wallpaper_path: &Path) -> WallpaperDisplayOverride {
         let key = normalize_wallpaper_key(wallpaper_path);
         self.wallpaper_display
             .get(&key)
             .cloned()
-            .unwrap_or_default()
+            .unwrap_or_else(|| WallpaperDisplayOverride {
+                alignment: self.alignment_without_own(wallpaper_path),
+                ..WallpaperDisplayOverride::default()
+            })
+    }
+
+    fn alignment_without_own(&self, wallpaper: &Path) -> String {
+        // The project is only read by those who have changed the setting.
+        let chosen = self.default_alignment != default_alignment()
+            && (crate::is_supported_media_wallpaper_file(wallpaper)
+                || crate::WallpaperProject::load_or_infer_from_dir(wallpaper)
+                    .is_some_and(|p| p.wallpaper_type() == crate::WallpaperType::Video));
+        if chosen {
+            self.default_alignment.clone()
+        } else {
+            default_alignment()
+        }
     }
 
     /// Returns the saved per-wallpaper display override only if the user explicitly configured one.
@@ -1362,6 +1383,7 @@ impl AppSettings {
 
     /// Clamps numeric fields and normalizes quality/shadow strings into valid ranges.
     pub fn sanitize(&mut self) {
+        self.default_alignment = normalize_alignment(&self.default_alignment);
         let language = self.language.trim().to_ascii_lowercase();
         self.language = match language.as_str() {
             "auto" => "auto".to_string(),
@@ -2354,5 +2376,32 @@ mod tests {
                 "Ctrl+F10"
             ]
         );
+    }
+
+    #[test]
+    fn pictures_and_videos_take_the_chosen_alignment_unless_they_have_their_own() {
+        let dir = std::env::temp_dir().join(format!("frame-align-{}", std::process::id()));
+        for (name, project) in [
+            ("film", r#"{"type":"video","file":"a.mp4"}"#),
+            ("scene", r#"{"type":"scene","file":"scene.json"}"#),
+        ] {
+            std::fs::create_dir_all(dir.join(name)).unwrap();
+            std::fs::write(dir.join(name).join("project.json"), project).unwrap();
+        }
+        let picture = dir.join("p.jpg");
+        std::fs::write(&picture, "").unwrap();
+        let mut s = AppSettings::default();
+        let of = |s: &AppSettings, path: &Path| s.display_override_for_path(path).alignment;
+        assert_eq!(of(&s, &picture), "cover");
+        s.default_alignment = "contain".into();
+        assert_eq!(of(&s, &picture), "contain");
+        assert_eq!(of(&s, &dir.join("film")), "contain");
+        assert_eq!(of(&s, &dir.join("scene")), "cover");
+        s.set_display_override_for_path(&picture, "stretch", 1.0);
+        assert_eq!(of(&s, &picture), "stretch");
+        s.default_alignment = "nonsense".into();
+        s.sanitize();
+        assert_eq!(s.default_alignment, "cover");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -45,8 +45,8 @@ use crate::protocol::is_trusted_ui_url;
 #[cfg(windows)]
 use crate::protocol::serve_ui_request;
 use crate::protocol::{PreviewRegistry, TRAY_LOGO_PNG, UI_ENTRY_URL, UI_PROTOCOL_SCHEME};
-use crate::shuffle::{ShuffleRounds, WHOLE_LIBRARY};
 use crate::recents::Recents;
+use crate::shuffle::{ShuffleRounds, WHOLE_LIBRARY};
 use crate::sources::{
     ExternalDownloadProgress, ExternalSourcePageResult, download_external_wallpaper_with_progress,
     fetch_external_source_page,
@@ -872,8 +872,6 @@ impl UiApp {
             None
         };
 
-        #[cfg(windows)]
-        let tray_menu = tray_menu::TrayMenu::new(&config_path);
         let shuffle_rounds = ShuffleRounds::load(config_path.with_file_name("shuffle.json"));
         let recents = Recents::load(config_path.with_file_name("recents.json"));
         let mut app = Self {
@@ -3086,7 +3084,7 @@ impl UiApp {
                         match crate::archive::extract_wallpaper_archive(&chosen) {
                             Ok(extracted) => {
                                 last_name = extracted.title;
-                                added += 1;
+                                added += extracted.wallpapers;
                                 continue;
                             }
                             Err(err) => {
@@ -3253,6 +3251,7 @@ impl UiApp {
                 we_assets_override,
                 youtube_proxy,
                 steam_profile,
+                default_alignment,
                 extra_library_dirs,
             } => {
                 let before = self.settings.clone();
@@ -3428,6 +3427,11 @@ impl UiApp {
                         });
                     }
                     crate::youtube::set_proxy(&self.settings.youtube_proxy);
+                }
+                if let Some(alignment) = default_alignment {
+                    self.settings.default_alignment = alignment;
+                    self.settings.sanitize();
+                    self.sync_library_overrides();
                 }
                 if let Some(Err(err)) = steam_profile.map(|link| self.set_steam_profile(&link)) {
                     autostart_err = autostart_err.or(Some(err));
@@ -3975,14 +3979,23 @@ impl UiApp {
                         match crate::archive::extract_wallpaper_archive(&chosen) {
                             Ok(extracted) => {
                                 self.rescan_library();
-                                let message = self.tr_ui_fmt(
-                                    "toast.extractedArchive",
-                                    "Extracted {title} ({kind}) into library",
-                                    &[
-                                        ("title", extracted.title.as_str()),
-                                        ("kind", extracted.kind_label),
-                                    ],
-                                );
+                                let count = extracted.wallpapers.to_string();
+                                let message = if extracted.wallpapers > 1 {
+                                    self.tr_ui_fmt(
+                                        "toast.importedCount",
+                                        "Imported {count} wallpapers",
+                                        &[("count", count.as_str())],
+                                    )
+                                } else {
+                                    self.tr_ui_fmt(
+                                        "toast.extractedArchive",
+                                        "Extracted {title} ({kind}) into library",
+                                        &[
+                                            ("title", extracted.title.as_str()),
+                                            ("kind", extracted.kind_label),
+                                        ],
+                                    )
+                                };
                                 self.push_state_to_ui(Some(UiToast {
                                     kind: "ok".into(),
                                     message,

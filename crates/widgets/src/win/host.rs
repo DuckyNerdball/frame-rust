@@ -94,8 +94,26 @@ thread_local! {
     static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
     static CONTROLLER: Cell<isize> = const { Cell::new(0) };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
+    /// The window with the desktop icons where that is not `Progman`, else 0.
+    static ICONS: Cell<isize> = const { Cell::new(0) };
     /// Where in the dragged window the pointer took hold of it.
     static GRAB: Cell<(i32, i32)> = const { Cell::new((0, 0)) };
+}
+
+/// What a widget is put behind to lie beneath every program and above the desktop.
+fn beneath_programs(window: HWND) -> HWND {
+    match ICONS.get() {
+        0 => HWND_BOTTOM,
+        icons => frame_desktop_host::place_over_icons(window, icons, is_widget),
+    }
+}
+
+fn is_widget(window: HWND) -> bool {
+    let mut class = [0u16; 32];
+    // SAFETY: a buffer of this function and its length.
+    let length = unsafe { GetClassNameW(window, &mut class) }.max(0) as usize;
+    // SAFETY: a nul-terminated constant.
+    class[..length] == *unsafe { WIDGET_CLASS.as_wide() }
 }
 
 struct Widget {
@@ -585,7 +603,10 @@ impl Host {
             let owner = if instance.topmost {
                 None
             } else {
-                FindWindowW(w!("Progman"), PCWSTR::null()).ok()
+                match ICONS.get() {
+                    0 => FindWindowW(w!("Progman"), PCWSTR::null()).ok(),
+                    icons => Some(HWND(icons as *mut _)),
+                }
             };
             let title = wide(&entry.widget.name);
             let module = GetModuleHandleW(None).ok()?;
@@ -683,7 +704,7 @@ impl Host {
             let after = if widget.instance.topmost {
                 HWND_TOPMOST
             } else {
-                HWND_BOTTOM
+                beneath_programs(widget.window)
             };
             // SAFETY: moving this thread's own window.
             unsafe {
@@ -694,7 +715,8 @@ impl Host {
                     y,
                     width,
                     height,
-                    SWP_NOACTIVATE,
+                    // Its owner is a window of Explorer, which stays where it is.
+                    SWP_NOACTIVATE | SWP_NOOWNERZORDER,
                 );
             }
         }
@@ -927,6 +949,39 @@ impl Host {
         }
     }
 
+    /// Windows moves the desktop icons to a window of their own when the first wallpaper is shown,
+    /// and when Explorer starts anew; the widgets have to lie above that one.
+    fn follow_icons(&mut self) {
+        let known = Some(ICONS.get()).filter(|icons| *icons != 0);
+        let icons = frame_desktop_host::icon_window(known);
+        if icons != known {
+            ICONS.set(icons.unwrap_or(0));
+            self.rebuild();
+            return;
+        }
+        if icons.is_none() {
+            return;
+        }
+        // "Show desktop" lifts the icons over the programs and puts them back.
+        for widget in self.widgets.iter().filter(|w| !w.instance.topmost) {
+            // SAFETY: this thread's own window; its place is set in `WM_WINDOWPOSCHANGING`.
+            unsafe {
+                let after = beneath_programs(widget.window);
+                if GetWindow(widget.window, GW_HWNDPREV).ok() != Some(after) {
+                    let _ = SetWindowPos(
+                        widget.window,
+                        Some(after),
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOMOVE | SWP_NOSIZE,
+                    );
+                }
+            }
+        }
+    }
+
     /// Hides widgets a full screen program covers and shows them again after.
     fn check_covered(&mut self) {
         let full = frame_desktop_host::application_in_front();
@@ -1022,6 +1077,7 @@ impl Host {
             if self.stamp() != self.seen {
                 self.reload();
             }
+            self.follow_icons();
             self.check_covered();
         }
         let hidden = self.widgets.iter().all(|w| w.covered);
@@ -1577,8 +1633,9 @@ unsafe extern "system" fn widget_procedure(
             unsafe {
                 let change = &mut *(lparam.0 as *mut WINDOWPOS);
                 if GetWindowLongPtrW(window, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0 {
-                    change.hwndInsertAfter = HWND_BOTTOM;
+                    change.hwndInsertAfter = beneath_programs(window);
                     change.flags &= !SWP_NOZORDER;
+                    change.flags |= SWP_NOOWNERZORDER;
                 }
             }
         }
@@ -1696,6 +1753,7 @@ pub fn run(options: Options) -> Result<(), String> {
     };
     host.values.names = names(&host.language);
     host.values.language.clone_from(&host.language);
+    ICONS.set(frame_desktop_host::icon_window(None).unwrap_or(0));
     host.reload();
     host.check_covered();
     HOST.with_borrow_mut(|slot| *slot = Some(host));
@@ -1716,4 +1774,96 @@ pub fn run(options: Options) -> Result<(), String> {
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn window(class: PCWSTR, owner: Option<HWND>) -> HWND {
+        // SAFETY: a hidden window of this thread; the tests destroy it.
+        unsafe {
+            CreateWindowExW(
+                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                class,
+                PCWSTR::null(),
+                WS_POPUP,
+                0,
+                0,
+                10,
+                10,
+                owner,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        }
+    }
+
+    fn put(window: HWND, after: HWND) {
+        let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER;
+        // SAFETY: a window of this thread.
+        unsafe { SetWindowPos(window, Some(after), 0, 0, 0, 0, flags) }.unwrap();
+    }
+
+    /// The windows of `of` from the top to the bottom.
+    fn order(of: &[(&'static str, HWND)]) -> String {
+        let mut names = Vec::new();
+        // SAFETY: walks the top-level windows.
+        let mut next = unsafe { GetTopWindow(None) }.ok();
+        while let Some(window) = next.filter(|w| !w.is_invalid()) {
+            names.extend(of.iter().filter(|(_, w)| *w == window).map(|(n, _)| *n));
+            // SAFETY: as above.
+            next = unsafe { GetWindow(window, GW_HWNDNEXT) }.ok();
+        }
+        names.join(" ")
+    }
+
+    /// The desktop of Windows 10: the icons are in a window above the wallpaper's and `Progman`'s.
+    #[test]
+    fn widgets_lie_between_the_programs_and_the_icons() {
+        unsafe extern "system" fn plain(w: HWND, m: u32, a: WPARAM, b: LPARAM) -> LRESULT {
+            // SAFETY: the default handling.
+            unsafe { DefWindowProcW(w, m, a, b) }
+        }
+        register(WIDGET_CLASS, Some(widget_procedure)).unwrap();
+        register(w!("FrameRustWidgetTestOther"), Some(plain)).unwrap();
+        let other = || window(w!("FrameRustWidgetTestOther"), None);
+        let (wallpaper, icons, program) = (other(), other(), other());
+        put(wallpaper, HWND_BOTTOM);
+        put(icons, HWND_BOTTOM);
+        put(wallpaper, HWND_BOTTOM);
+        ICONS.set(icons.0 as isize);
+        let widgets = [(); 2].map(|()| window(WIDGET_CLASS, Some(icons)));
+        let names = [
+            ("wallpaper", wallpaper),
+            ("icons", icons),
+            ("program", program),
+            ("widget", widgets[0]),
+            ("widget", widgets[1]),
+        ];
+        // Wherever they are put, they end up right above the icons.
+        for after in [HWND_BOTTOM, HWND_TOP, wallpaper] {
+            widgets.iter().for_each(|w| put(*w, after));
+            assert_eq!(order(&names), "program widget widget icons wallpaper");
+        }
+        // "Show desktop" lifts the icons, and puts them back.
+        put(icons, HWND_TOP);
+        widgets.iter().for_each(|w| put(*w, HWND_TOP));
+        assert_eq!(order(&names), "widget widget icons program wallpaper");
+        for widget in widgets {
+            // SAFETY: a question about a window of this thread.
+            let style = unsafe { GetWindowLongPtrW(widget, GWL_EXSTYLE) } as u32;
+            assert_eq!(style & WS_EX_TOPMOST.0, 0);
+        }
+        put(icons, HWND_BOTTOM);
+        put(wallpaper, HWND_BOTTOM);
+        widgets.iter().for_each(|w| put(*w, HWND_TOP));
+        assert_eq!(order(&names), "program widget widget icons wallpaper");
+        ICONS.set(0);
+        for (_, window) in names.into_iter().rev() {
+            destroy(window);
+        }
+    }
 }

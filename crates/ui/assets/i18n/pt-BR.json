@@ -471,7 +471,6 @@
   "settings.hotkey.mute": "Ativar/desativar áudio do papel de parede",
   "settings.hotkey.next": "Próximo papel de parede da lista",
   "settings.hotkey.pause": "Pausar/retomar papel de parede",
-  "settings.hotkey.pause": "Pausar/retomar plano de fundo",
   "settings.hotkey.previous": "Papel de parede anterior",
   "settings.language": "Idioma",
   "settings.languageDesc": "Idioma da interface",
@@ -1529,5 +1528,7 @@
   "settings.soundReactionDesc": "Quando desativado, cenas e papéis de parede da web não reagem ao áudio em reprodução.",
   "filter.withSound": "Com som",
   "settings.hideWePresets": "Ocultar os papéis de parede que vêm com o Wallpaper Engine",
+  "settings.defaultAlignment": "Alinhamento de imagens e vídeos",
+  "settings.defaultAlignmentDesc": "Para todos os que não têm um próprio, inclusive os que você adicionar depois.",
   "settings.hideWePresetsDesc": "Ocultar também os papéis de parede padrão nas playlists. Nada é excluído."
 }

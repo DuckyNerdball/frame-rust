@@ -533,6 +533,8 @@
   "settings.weImportTitle": "Папки и плейлисты из Wallpaper Engine",
   "settings.weImportDesc": "Добавляет его папки и плейлисты ваших экранов. Ничего не удаляется ни там, ни здесь.",
   "settings.hideWePresets": "Скрыть обои, которые идут с Wallpaper Engine",
+  "settings.defaultAlignment": "Выравнивание изображений и видео",
+  "settings.defaultAlignmentDesc": "Для всех, у которых нет своего, в том числе для добавленных позже.",
   "settings.hideWePresetsDesc": "Плейлисты их тоже пропускают. Ничего не удаляется.",
   "settings.weImportButton": "Импортировать",
   "toast.weImportNotFound": "Настройки Wallpaper Engine не найдены",

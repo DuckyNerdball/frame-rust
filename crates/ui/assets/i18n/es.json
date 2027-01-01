@@ -446,6 +446,8 @@
   "settings.weImportTitle": "Carpetas y listas de Wallpaper Engine",
   "settings.weImportDesc": "Añade sus carpetas y las listas que usan tus pantallas. No se borra nada ni allí ni aquí.",
   "settings.hideWePresets": "Ocultar los fondos que vienen con Wallpaper Engine",
+  "settings.defaultAlignment": "Alineación de imágenes y vídeos",
+  "settings.defaultAlignmentDesc": "Para todos los que no tienen una propia, también los que añadas después.",
   "settings.hideWePresetsDesc": "Las listas de reproducción también los omiten. No se borra nada.",
   "settings.weImportButton": "Importar",
   "toast.weImportNotFound": "No se encontraron los ajustes de Wallpaper Engine",

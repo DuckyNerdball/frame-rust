@@ -10,11 +10,11 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowExW, FindWindowW, GW_HWNDPREV, GWL_EXSTYLE, GWL_STYLE, GetClassNameW,
-    GetWindow, GetWindowLongPtrW, GetWindowRect, LWA_ALPHA, SMTO_ABORTIFHUNG, SMTO_NORMAL,
-    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-    SendMessageTimeoutW, SetLayeredWindowAttributes, SetParent, SetWindowLongPtrW, SetWindowPos,
-    WS_CAPTION, WS_CHILD, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
-    WS_EX_TOOLWINDOW, WS_POPUP, WS_THICKFRAME,
+    GetWindow, GetWindowLongPtrW, GetWindowRect, HWND_TOP, LWA_ALPHA, SMTO_ABORTIFHUNG,
+    SMTO_NORMAL, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SWP_SHOWWINDOW, SendMessageTimeoutW, SetLayeredWindowAttributes, SetParent, SetWindowLongPtrW,
+    SetWindowPos, WS_CAPTION, WS_CHILD, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_THICKFRAME,
 };
 use windows::core::{BOOL, PCWSTR};
 
@@ -224,6 +224,60 @@ pub fn inspect_desktop_hierarchy() -> Result<DesktopHierarchySnapshot> {
         classic_sibling_workerw,
         progman_rect,
     })
+}
+
+/// The top-level window that holds the desktop icons where that is not `Progman`: on Windows 10 and
+/// on Windows 11 before 24H2, once something has asked for the wallpaper layer. It lies over
+/// `Progman` and over the wallpaper, so that what is to be seen has to be above it.
+///
+/// `known` is the last answer, which is checked first as that is quick.
+#[must_use]
+pub fn icon_window(known: Option<isize>) -> Option<isize> {
+    let view = to_wide_null("SHELLDLL_DefView");
+    let holds_icons = |window: HWND| {
+        // SAFETY: a nul-terminated class name; a window that is gone has no children.
+        unsafe { FindWindowExW(Some(window), None, PCWSTR::from_raw(view.as_ptr()), None) }
+            .is_ok_and(|found| !found.0.is_null())
+    };
+    if let Some(window) = known
+        && holds_icons(HWND(window as *mut _))
+    {
+        return known;
+    }
+    let progman = to_wide_null("Progman");
+    // SAFETY: a nul-terminated class name.
+    if unsafe { FindWindowW(PCWSTR::from_raw(progman.as_ptr()), None) }.is_ok_and(holds_icons) {
+        return None;
+    }
+    find_top_level_defview_and_workerw()
+        .0
+        .filter(|(_, class)| class == "WorkerW")
+        .map(|(window, _)| window)
+}
+
+/// Puts `window`, one of this thread's, right above `icons` ([`icon_window`]) and so beneath every
+/// program. `is_ours` tells the windows that may lie in between.
+pub fn place_over_icons(window: HWND, icons: isize, is_ours: impl Fn(HWND) -> bool) -> HWND {
+    let mut above = HWND(icons as *mut _);
+    // SAFETY: questions about windows, which fail for those that are gone; the walk goes up and
+    // ends at the first window that is not ours.
+    unsafe {
+        loop {
+            above = match GetWindow(above, GW_HWNDPREV) {
+                Ok(next) if !next.0.is_null() => next,
+                _ => return HWND_TOP,
+            };
+            if above != window && !is_ours(above) {
+                break;
+            }
+        }
+        // Behind a window that stays on top one would stay on top as well.
+        if GetWindowLongPtrW(above, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 {
+            HWND_TOP
+        } else {
+            above
+        }
+    }
 }
 
 /// Sends `0x052C` to `Progman` to ensure the wallpaper layer exists, then selects

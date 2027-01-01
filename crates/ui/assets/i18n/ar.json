@@ -372,6 +372,8 @@
   "settings.weImportTitle": "المجلدات وقوائم التشغيل من Wallpaper Engine",
   "settings.weImportDesc": "يضيف مجلداته وقوائم التشغيل التي تستخدمها شاشاتك. لا يُحذف أي شيء هناك أو هنا.",
   "settings.hideWePresets": "إخفاء الخلفيات المرفقة مع Wallpaper Engine",
+  "settings.defaultAlignment": "محاذاة الصور والفيديوهات",
+  "settings.defaultAlignmentDesc": "لكل ما ليس له محاذاة خاصة به، بما في ذلك ما تضيفه لاحقًا.",
   "settings.hideWePresetsDesc": "قوائم التشغيل تتخطاها أيضًا. لا يُحذف أي شيء.",
   "settings.weImportButton": "استيراد",
   "toast.weImportNotFound": "لم يُعثر على إعدادات Wallpaper Engine",

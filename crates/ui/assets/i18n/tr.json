@@ -401,6 +401,8 @@
   "settings.weImportTitle": "Wallpaper Engine klasörleri ve oynatma listeleri",
   "settings.weImportDesc": "Klasörlerini ve ekranlarının kullandığı oynatma listelerini ekler. Orada da burada da hiçbir şey silinmez.",
   "settings.hideWePresets": "Wallpaper Engine ile gelen duvar kağıtlarını gizle",
+  "settings.defaultAlignment": "Resim ve videoların hizalaması",
+  "settings.defaultAlignmentDesc": "Kendi hizalaması olmayanların hepsi için, sonradan ekleyeceklerin de dahil.",
   "settings.hideWePresetsDesc": "Çalma listeleri de onları atlar. Hiçbir şey silinmez.",
   "settings.weImportButton": "İçe aktar",
   "toast.weImportNotFound": "Wallpaper Engine ayarları bulunamadı",

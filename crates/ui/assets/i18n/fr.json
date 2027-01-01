@@ -697,6 +697,8 @@
   "settings.weImportButton": "Importer",
   "settings.weImportDesc": "Ajoute ses dossiers et les playlists utilisées par vos écrans. Rien n’est supprimé, ni là-bas ni ici.",
   "settings.hideWePresets": "Masquer les fonds d’écran fournis avec Wallpaper Engine",
+  "settings.defaultAlignment": "Alignement des images et des vidéos",
+  "settings.defaultAlignmentDesc": "Pour tous ceux qui n’ont pas le leur, y compris ceux que vous ajouterez plus tard.",
   "settings.hideWePresetsDesc": "Les playlists les ignorent aussi. Rien n’est supprimé.",
   "settings.steamFavorites": "Favoris de Steam",
   "settings.steamFavoritesDesc": "Ajoute les fonds d’écran de votre bibliothèque que vous avez mis en favoris sur Steam. Collez le lien de votre profil Steam, qui doit être public. Rien n’est supprimé, ni là-bas ni ici.",

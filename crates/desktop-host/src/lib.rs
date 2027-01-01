@@ -45,8 +45,8 @@ pub use app_embed::{EmbeddedAppWallpaper, KillOnCloseJob, reparent_window_into_h
 #[cfg(windows)]
 pub use embed::{
     DesktopEmbedTarget, DesktopHierarchySnapshot, EmbeddingMode, attach_window_to_desktop,
-    inspect_desktop_hierarchy, list_top_level_shell_windows, probe_and_prepare_desktop,
-    refresh_desktop_surface,
+    icon_window, inspect_desktop_hierarchy, list_top_level_shell_windows, place_over_icons,
+    probe_and_prepare_desktop, refresh_desktop_surface,
 };
 pub use error::{DesktopHostError, Result};
 #[cfg(windows)]

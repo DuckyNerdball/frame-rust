@@ -1535,7 +1535,6 @@
               <div class="hotkey-row"><span data-i18n="settings.hotkey.mute">Mute / Unmute wallpaper audio</span><kbd class="kbd-badge">Ctrl + Alt + M</kbd></div>
               <div class="hotkey-row"><span data-i18n="settings.hotkey.next">Next wallpaper in playlist</span><kbd class="kbd-badge">Ctrl + Alt + N</kbd></div>
               <div class="hotkey-row" data-linux-only hidden><span data-i18n="settings.hotkey.previous">Previous wallpaper</span><kbd class="kbd-badge">Ctrl + Alt + B</kbd></div>
-              <div class="setting-desc" data-linux-only hidden data-i18n="settings.hotkey.gnomeNote">On GNOME, global shortcuts need version 48 or newer.</div>
               <div class="setting-desc" id="hotkey-gnome-note" data-linux-only hidden data-i18n="settings.hotkey.gnomeNote">On GNOME, global shortcuts need version 48 or newer.</div>
               <div id="hotkey-hyprland" hidden>
                 <div class="setting-desc" data-i18n="settings.hotkey.hyprlandNote">Hyprland leaves the keys to you: they do nothing until you add these lines to its settings. You can choose other keys there.</div>
@@ -1731,6 +1730,19 @@
                 <button class="win-btn" id="btn-steam-favorites" data-i18n="settings.weImportButton">Import</button>
               </div>
               <input type="text" id="set-steam-profile" class="win-input" placeholder="https://steamcommunity.com/id/…" spellcheck="false" />
+            </div>
+
+            <div class="win-setting-card">
+              <div>
+                <div class="setting-title" data-i18n="settings.defaultAlignment">Alignment of pictures and videos</div>
+                <div class="setting-desc" data-i18n="settings.defaultAlignmentDesc">For all that have no alignment of their own, also those you add later.</div>
+              </div>
+              <select id="set-default-alignment" class="win-select">
+                <option value="cover" data-i18n="inspector.alignCover">Cover (Fill)</option>
+                <option value="contain" data-i18n="inspector.alignContain">Contain (Fit)</option>
+                <option value="stretch" data-i18n="inspector.alignStretch">Stretch</option>
+                <option value="center" data-i18n="inspector.alignCenter">Center (1:1)</option>
+              </select>
             </div>
 
             <div class="win-setting-card">

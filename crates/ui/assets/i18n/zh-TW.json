@@ -1522,5 +1522,7 @@
   "widgets.l.start-on-sunday": "從週日開始",
   "filter.withSound": "有聲音",
   "settings.hideWePresets": "隱藏 Wallpaper Engine 內建的桌布",
+  "settings.defaultAlignment": "圖片和影片的對齊方式",
+  "settings.defaultAlignmentDesc": "適用於所有沒有單獨設定的圖片和影片，包括以後新增的。",
   "settings.hideWePresetsDesc": "播放清單也會略過它們。不會刪除任何內容。"
 }

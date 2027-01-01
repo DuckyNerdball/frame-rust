@@ -1529,5 +1529,7 @@
   "settings.soundReactionDesc": "Khi tắt, cảnh và hình nền web không lắng nghe âm thanh đang phát.",
   "filter.withSound": "Có âm thanh",
   "settings.hideWePresets": "Ẩn hình nền đi kèm Wallpaper Engine",
+  "settings.defaultAlignment": "Căn chỉnh hình ảnh và video",
+  "settings.defaultAlignmentDesc": "Cho tất cả mục chưa có căn chỉnh riêng, kể cả những mục bạn thêm sau này.",
   "settings.hideWePresetsDesc": "Danh sách phát cũng bỏ qua chúng. Không có gì bị xóa."
 }

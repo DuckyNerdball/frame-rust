@@ -147,7 +147,7 @@
     document.getElementById("hotkey-hyprland").hidden = !language;
     if (!language) return;
     document.getElementById("hotkey-gnome-note").hidden = true;
-    const keys = [["P", "toggle-pause"], ["M", "toggle-mute"], ["N", "next-wallpaper"]];
+    const keys = [["P", "toggle-pause"], ["M", "toggle-mute"], ["N", "next-wallpaper"], ["B", "previous-wallpaper"]];
     const lines = [];
     if (language !== "conf") {
       lines.push("-- hyprland.lua");
@@ -4537,6 +4537,7 @@
     document.getElementById("set-we-assets").value = state.settings.weAssetsOverride || "";
     document.getElementById("set-youtube-proxy").value = state.settings.youtubeProxy || "";
     document.getElementById("set-steam-profile").value = state.settings.steamProfile || "";
+    document.getElementById("set-default-alignment").value = state.settings.defaultAlignment || "cover";
     document.getElementById("btn-steam-favorites").disabled = state.importingFavorites;
     const updDesc = document.getElementById("update-status-desc");
     if (state.updateInfo && !state.updateInfo.error) {
@@ -6460,6 +6461,7 @@
         we_assets_override: weAssets.length > 0 ? weAssets : null,
         youtube_proxy: document.getElementById("set-youtube-proxy").value.trim(),
         steam_profile: document.getElementById("set-steam-profile").value.trim(),
+        default_alignment: document.getElementById("set-default-alignment").value,
         extra_library_dirs: state.extraDirsDraft,
       });
     });

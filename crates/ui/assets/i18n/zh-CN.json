@@ -401,6 +401,8 @@
   "settings.weImportTitle": "来自 Wallpaper Engine 的文件夹和播放列表",
   "settings.weImportDesc": "添加它的文件夹和各屏幕使用的播放列表。两边都不会删除任何内容。",
   "settings.hideWePresets": "隐藏 Wallpaper Engine 自带的壁纸",
+  "settings.defaultAlignment": "图片和视频的对齐方式",
+  "settings.defaultAlignmentDesc": "适用于所有没有单独设置的图片和视频，包括以后添加的。",
   "settings.hideWePresetsDesc": "播放列表也会跳过它们。不会删除任何内容。",
   "settings.weImportButton": "导入",
   "toast.weImportNotFound": "未找到 Wallpaper Engine 的设置",

@@ -497,6 +497,9 @@ pub enum UiRequest {
         /// Link of the Steam profile to import favorites from, empty for none.
         #[serde(default)]
         steam_profile: Option<String>,
+        /// Alignment of pictures and videos that have none of their own.
+        #[serde(default)]
+        default_alignment: Option<String>,
         /// Extra custom library directories.
         extra_library_dirs: Vec<String>,
     },
@@ -1179,6 +1182,8 @@ pub struct UiSettingsDto {
     pub youtube_proxy: String,
     /// Link of the Steam profile to import favorites from, empty for none.
     pub steam_profile: String,
+    /// Alignment of pictures and videos that have none of their own.
+    pub default_alignment: String,
     /// Custom library folder paths.
     pub extra_library_dirs: Vec<String>,
     /// Built-in Now Playing / Music wallpaper toggles.
@@ -1253,6 +1258,7 @@ impl From<&AppSettings> for UiSettingsDto {
             playlist_change_on_start: s.playlist_change_on_start,
             youtube_proxy: s.youtube_proxy.clone(),
             steam_profile: s.steam_profile.clone(),
+            default_alignment: s.default_alignment.clone(),
             we_assets_override: s
                 .we_assets_override
                 .as_ref()
@@ -1475,13 +1481,7 @@ fn imported_path_to_ui(
 
         let disp = settings
             .explicit_display_override_for_path(path)
-            .unwrap_or_else(|| {
-                let mut d = frame_scene::WallpaperDisplayOverride::default();
-                if wallpaper_type == "Live2D" {
-                    d.alignment = "contain".to_string();
-                }
-                d
-            });
+            .unwrap_or_else(|| display_without_own(settings, &wallpaper_type));
         return Some(UiWallpaperItem {
             key: key.to_string(),
             id: format!("local:{}", title.to_ascii_lowercase().replace(' ', "_")),
@@ -1578,13 +1578,7 @@ fn imported_path_to_ui(
 
     let disp = settings
         .explicit_display_override_for_path(path)
-        .unwrap_or_else(|| {
-            let mut d = frame_scene::WallpaperDisplayOverride::default();
-            if wallpaper_type == "Live2D" {
-                d.alignment = "contain".to_string();
-            }
-            d
-        });
+        .unwrap_or_else(|| display_without_own(settings, wallpaper_type));
     Some(UiWallpaperItem {
         key: key.to_string(),
         id: format!("file.{ext}"),
@@ -1670,13 +1664,7 @@ fn wallpaper_entry_to_ui(
     let audio_ov = settings.audio_override_for_path(&entry.dir);
     let disp = settings
         .explicit_display_override_for_path(&entry.dir)
-        .unwrap_or_else(|| {
-            let mut d = frame_scene::WallpaperDisplayOverride::default();
-            if entry.wallpaper_type == frame_scene::WallpaperType::Live2D {
-                d.alignment = "contain".to_string();
-            }
-            d
-        });
+        .unwrap_or_else(|| display_without_own(settings, entry.type_label()));
     let description = entry
         .project
         .description
@@ -1829,6 +1817,20 @@ fn is_standalone_workshop_copy(canon_target: &Path) -> bool {
             name.starts_with("appmanifest_") && name.ends_with(".acf")
         })
     })
+}
+
+/// How a wallpaper of this type is shown that has no settings of its own.
+fn display_without_own(
+    settings: &AppSettings,
+    wallpaper_type: &str,
+) -> frame_scene::WallpaperDisplayOverride {
+    let mut display = frame_scene::WallpaperDisplayOverride::default();
+    match wallpaper_type {
+        "Live2D" => display.alignment = "contain".to_string(),
+        "Video" | "Image" | "GIF" => display.alignment.clone_from(&settings.default_alignment),
+        _ => {}
+    }
+    display
 }
 
 fn property_to_ui(key: &str, prop: &ProjectProperty) -> Option<UiPropertyItem> {
