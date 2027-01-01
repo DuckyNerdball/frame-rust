@@ -30,6 +30,8 @@ pub mod protocol;
 /// Recent wallpapers of the Windows tray menu.
 #[cfg(any(windows, test))]
 mod recents;
+#[cfg(any(windows, target_os = "linux"))]
+mod shuffle;
 pub mod sources;
 #[cfg(any(windows, target_os = "linux"))]
 #[cfg_attr(target_os = "linux", path = "linux/static_wallpaper.rs")]

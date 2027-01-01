@@ -303,6 +303,7 @@ cargo build --release -p frame-tools -p frame-ui
 - [ ] **3D `.mdl` Depth-Buffered Scene (`3477054430` — *Cat with headphones on the roof*)**: Double-click *Cat with headphones on the roof* in **Installed** -> verify the 3D cat with pink headphones, rooftop, glowing city windows, and starry sky render cleanly with proper depth occlusion, and moving the mouse across the desktop smoothly turns the cat's head to follow the cursor! Also try WE 3D presets (`Demon Core`, `Neon Sunset`).
 - [ ] **Per-Monitor Independent Wallpapers**: In **Displays**, select a specific monitor and apply a different wallpaper to each monitor (or test CLI `.\target\release\frame-tools.exe run-wallpaper 3477054430 --monitor \\.\DISPLAY1`).
 - [ ] **Playlist Auto-Cycle**: In **Settings**, set **Playlist Auto-Cycle** to `5 min` (optional `Favorites only` + `Shuffle`) and verify wallpapers rotate automatically.
+- [ ] **Shuffle in rounds**: with **Shuffle order** on and a playlist of 5, press **Next Wallpaper** 5 times, with a restart in between: no wallpaper comes twice.
 
 ---
 

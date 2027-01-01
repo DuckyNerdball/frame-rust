@@ -18,9 +18,9 @@ use frame_desktop_host::{
     trim_process_working_set,
 };
 use frame_scene::{
-    AppSettings, MONITOR_PLAYLIST_ALL, MONITOR_PLAYLIST_OFF, MonitorPlaylistConfig, YouTubeQuality,
-    ensure_music_wallpaper_dir, is_single_wallpaper_project_dir, normalize_wallpaper_key,
-    scan_wallpaper_library,
+    AppSettings, MONITOR_PLAYLIST_ALL, MONITOR_PLAYLIST_OFF, MonitorPlaylistConfig,
+    PLAYLIST_FAVORITES, YouTubeQuality, ensure_music_wallpaper_dir,
+    is_single_wallpaper_project_dir, normalize_wallpaper_key, scan_wallpaper_library,
 };
 #[cfg(windows)]
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
@@ -44,6 +44,7 @@ use crate::protocol::is_trusted_ui_url;
 #[cfg(windows)]
 use crate::protocol::serve_ui_request;
 use crate::protocol::{PreviewRegistry, TRAY_LOGO_PNG, UI_ENTRY_URL, UI_PROTOCOL_SCHEME};
+use crate::shuffle::{ShuffleRounds, WHOLE_LIBRARY};
 use crate::sources::{
     ExternalDownloadProgress, ExternalSourcePageResult, download_external_wallpaper_with_progress,
     fetch_external_source_page,
@@ -593,6 +594,7 @@ pub struct UiApp {
     /// interval change, or when it started rotating.
     playlist_last_cycles: BTreeMap<String, Instant>,
     shuffle_nonce: u64,
+    shuffle_rounds: ShuffleRounds,
     session: Option<UiSession>,
     ipc_inbox: Arc<Mutex<Vec<UiRequest>>>,
     picker: picker::PickerState,
@@ -827,6 +829,7 @@ impl UiApp {
 
         #[cfg(windows)]
         let tray_menu = tray_menu::TrayMenu::new(&config_path);
+        let shuffle_rounds = ShuffleRounds::load(config_path.with_file_name("shuffle.json"));
         let mut app = Self {
             config,
             config_path,
@@ -848,6 +851,7 @@ impl UiApp {
             playlist_cursors: BTreeMap::new(),
             playlist_last_cycles: BTreeMap::new(),
             shuffle_nonce: 0,
+            shuffle_rounds,
             session: None,
             ipc_inbox,
             picker: Default::default(),
@@ -4793,7 +4797,13 @@ impl UiApp {
                 continue;
             }
             let mut pool_indices = pool_indices_for_source(&self.library, &self.settings, source);
+            let mut list = match source {
+                EffectivePlaylistSource::Named(id) => id.to_string(),
+                _ if self.settings.playlist_favorites_only => PLAYLIST_FAVORITES.to_string(),
+                _ => WHOLE_LIBRARY.to_string(),
+            };
             if pool_indices.is_empty() && or_any {
+                list = WHOLE_LIBRARY.to_string();
                 pool_indices = (0..self.library.len()).collect();
             }
             if pool_indices.is_empty() {
@@ -4823,16 +4833,20 @@ impl UiApp {
                 .filter_map(|(pos, k)| other_keys.contains(k).then_some(pos))
                 .collect();
 
-            let start = if self.settings.playlist_shuffle {
+            let pos = if self.settings.playlist_shuffle {
                 self.shuffle_nonce = self.shuffle_nonce.wrapping_add(1);
                 let ticks_100ns = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(1u64, |d| (d.as_nanos() / 100) as u64);
-                shuffle_start_index(ticks_100ns, self.shuffle_nonce)
+                let random = shuffle_start_index(ticks_100ns, self.shuffle_nonce);
+                self.shuffle_rounds
+                    .pick(&list, &keys, random, &current, &used)
             } else {
-                ordered_start_index(self.playlist_cursors.get(target).copied(), &keys, &current)
+                let cursor = self.playlist_cursors.get(target).copied();
+                let start = ordered_start_index(cursor, &keys, &current);
+                pick_next(&keys, start, &current, &used)
             };
-            let Some(pos) = pick_next(&keys, start, &current, &used) else {
+            let Some(pos) = pos else {
                 continue;
             };
             if !self.settings.playlist_shuffle {
@@ -4849,6 +4863,12 @@ impl UiApp {
         if !picks.is_empty() {
             for (target, path, _) in &picks {
                 self.assign_wallpaper(target, path.clone());
+            }
+            if self.settings.playlist_shuffle {
+                let settings = &self.settings;
+                self.shuffle_rounds.save(|list| {
+                    list == PLAYLIST_FAVORITES || settings.wallpaper_list(list).is_some()
+                });
             }
             self.save_settings();
         }
@@ -5145,7 +5165,12 @@ fn ordered_start_index(cursor: Option<usize>, keys: &[&str], current: &str) -> u
 
 /// First pool index from `start` (wrapping) that is neither `current` nor already `used` by another
 /// display in this rotation, relaxing those rules in turn when the pool is too small.
-fn pick_next(keys: &[&str], start: usize, current: &str, used: &[usize]) -> Option<usize> {
+pub(crate) fn pick_next(
+    keys: &[&str],
+    start: usize,
+    current: &str,
+    used: &[usize],
+) -> Option<usize> {
     let order = || (0..keys.len()).map(|i| (start % keys.len() + i) % keys.len());
     order()
         .find(|i| keys[*i] != current && !used.contains(i))

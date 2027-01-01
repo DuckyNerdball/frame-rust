@@ -730,7 +730,7 @@ pub struct AppSettings {
     pub playlist_interval_minutes: u32,
     /// Rotate only through Favorite wallpapers when playlist auto-cycle is enabled.
     pub playlist_favorites_only: bool,
-    /// Pick next playlist wallpaper randomly instead of sequentially.
+    /// Show the wallpapers of a playlist in random order, each once before one comes again.
     pub playlist_shuffle: bool,
     /// Favorite wallpaper normalized keys (`normalize_wallpaper_key`).
     #[serde(default)]

@@ -397,7 +397,9 @@ Open **Settings**, **Playlists & Hotkeys**.
    Apply**.
 
 With no active playlist, rotation uses the whole library, or only favorites if **Favorites only
-when no playlist is active** is on. **Shuffle order** is on by default.
+when no playlist is active** is on. **Shuffle order** is on by default: every wallpaper of the list is
+shown once, in random order, before one comes again, also across restarts. One you choose yourself
+counts too.
 
 Under **Per-display playlists**, or on the **Displays** page, each display can have its own playlist
 and interval, or none (**Off (Manual)**). **Next** moves only that display on. Once a display has its
