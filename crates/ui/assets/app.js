@@ -336,6 +336,16 @@
   // but filtered out.
   const LIB_TYPES = ["Scene", "Video", "Web", "Application", "Live2D", "GIF", "Image"];
   const WE_RATINGS = ["Everyone", "Questionable", "Mature"];
+  /** Groups of the library's resolution filter: many wallpapers have a size of their own. */
+  const LIB_RESOLUTIONS = {
+    low: ["resolution.below1080", "Below 1080p"],
+    "1080p": ["", "1080p"],
+    "1440p": ["", "1440p"],
+    "4k": ["resolution.4kUp", "4K and higher"],
+    ultrawide: ["resolution.ultrawide", "Ultrawide"],
+    portrait: ["resolution.portrait", "Portrait"],
+    none: ["resolution.none", "No fixed resolution"],
+  };
   // Steam's own tag names: a search for anything else finds nothing.
   const WE_RESOLUTIONS = [
     "1920 x 1080",
@@ -582,6 +592,8 @@
     capturing: null,
     /** Whether a wallpaper has sound of its own, and for which version of it, by path. */
     sound: new Map(),
+    /** The size of a wallpaper in pixels and in bytes, kept the same way. */
+    measured: new Map(),
     libFilters: {
       audioOnly: false,
       soundOnly: false,
@@ -590,6 +602,7 @@
       hideAnime: false,
       types: new Set(LIB_TYPES),
       ratings: new Set(WE_RATINGS),
+      resolutions: new Set(), // empty = all of them
       tags: new Set(), // empty = all tags allowed
     },
 
@@ -838,6 +851,7 @@
 
     syncLanguageFromSettings();
     findSound();
+    measureLibrary();
     renderAll();
   };
 
@@ -878,6 +892,11 @@
 
   window.__frameReceiveSound = function (found) {
     for (const [path, hasSound] of found) Object.assign(state.sound.get(path) || {}, { hasSound });
+    renderGrid();
+  };
+
+  window.__frameReceiveMeasured = function (found) {
+    for (const [path, size] of found) Object.assign(state.measured.get(path) || {}, size);
     renderGrid();
   };
 
@@ -1057,6 +1076,17 @@
       }));
     }
 
+    const libResEl = document.getElementById("lib-f-resolutions");
+    libResEl.innerHTML = "";
+    for (const [group, [key, name]] of Object.entries(LIB_RESOLUTIONS)) {
+      libResEl.appendChild(makeCheckbox(key ? t(key, name) : name, state.libFilters.resolutions.has(group), (checked) => {
+        if (checked) state.libFilters.resolutions.add(group); else state.libFilters.resolutions.delete(group);
+        measureLibrary();
+        updateFilterBadges();
+        renderGrid();
+      }));
+    }
+
     const libTagsEl = document.getElementById("lib-f-tags");
     libTagsEl.innerHTML = "";
     for (const g of WE_GENRES) {
@@ -1150,6 +1180,7 @@
       f.hideAnime ||
       f.types.size < LIB_TYPES.length ||
       f.ratings.size < WE_RATINGS.length ||
+      f.resolutions.size > 0 ||
       f.tags.size > 0
     );
   }
@@ -1462,6 +1493,7 @@
       folder: state.activeFolderId,
       typesOff: LIB_TYPES.filter((type) => !f.types.has(type)),
       ratingsOff: WE_RATINGS.filter((rating) => !f.ratings.has(rating)),
+      resolutions: [...f.resolutions],
       tags: [...f.tags],
     };
     for (const key of Object.keys(LIB_SWITCHES)) saved[key] = f[key];
@@ -1484,6 +1516,8 @@
     const without = (all, off) => new Set(all.filter((value) => !(Array.isArray(off) && off.includes(value))));
     f.types = without(LIB_TYPES, saved.typesOff);
     f.ratings = without(WE_RATINGS, saved.ratingsOff);
+    f.resolutions = new Set(Array.isArray(saved.resolutions)
+      ? saved.resolutions.filter((group) => Object.hasOwn(LIB_RESOLUTIONS, group)) : []);
     f.tags = new Set(Array.isArray(saved.tags) ? saved.tags.filter((tag) => WE_GENRES.includes(tag)) : []);
     // A folder that has since been deleted is dropped when the folders arrive.
     if (typeof saved.folder === "string") state.activeFolderId = saved.folder;
@@ -2324,17 +2358,48 @@
     return LIB_TYPES.find((known) => known.toLowerCase() === wanted) || type;
   }
 
-  /** Asks which wallpapers have sound, only for the filter: it takes a look into their files. */
-  function findSound() {
-    if (!state.libFilters.soundOnly) return;
+  /** Sends `cmd` with the wallpapers that `answers` does not know yet, or only an old version of. */
+  function askAbout(answers, cmd) {
     const paths = [];
     for (const { path, updatedAt } of state.library) {
-      const known = state.sound.get(path);
+      const known = answers.get(path);
       if (known && known.updatedAt === updatedAt) continue;
-      state.sound.set(path, { ...known, updatedAt });
+      answers.set(path, { ...known, updatedAt });
       paths.push(path);
     }
-    if (paths.length > 0) post({ cmd: "findSound", paths });
+    if (paths.length > 0) post({ cmd, paths });
+  }
+
+  /** Asks which wallpapers have sound, only for the filter: it takes a look into their files. */
+  function findSound() {
+    if (state.libFilters.soundOnly) askAbout(state.sound, "findSound");
+  }
+
+  /** Asks how large the wallpapers are, only for the filter and the sort that need it. */
+  function measureLibrary() {
+    if (state.sortBy === "size" || state.libFilters.resolutions.size > 0) askAbout(state.measured, "measure");
+  }
+
+  /**
+   * The group of `LIB_RESOLUTIONS` a wallpaper is in, or `null` until the answer is there. What is
+   * neither wide nor upright goes by its number of pixels, so that 2570 x 1434 counts as 1440p.
+   */
+  function resolutionGroup(w) {
+    const known = state.measured.get(w.path);
+    if (!known || known.pixels === undefined) return null;
+    if (!known.pixels) return "none";
+    const [width, height] = known.pixels;
+    if (height > width) return "portrait";
+    if (width >= height * 2) return "ultrawide";
+    const reaches = (fullWidth, fullHeight) => width * height >= fullWidth * fullHeight * 0.9;
+    if (reaches(3840, 2160)) return "4k";
+    if (reaches(2560, 1440)) return "1440p";
+    return reaches(1920, 1080) ? "1080p" : "low";
+  }
+
+  /** Bytes on disk; 0 until the answer is there. */
+  function sizeOnDisk(w) {
+    return state.measured.get(w.path)?.bytes || 0;
   }
 
   /** Until the answer is there, a wallpaper stays in the list. */
@@ -2373,6 +2438,11 @@
         const rating = w.contentRating || "Everyone";
         if (!f.ratings.has(rating)) return false;
       }
+      if (f.resolutions.size > 0) {
+        const group = resolutionGroup(w);
+        // Until the answer is there, a wallpaper stays in the list.
+        if (group && !f.resolutions.has(group)) return false;
+      }
       if (f.tags.size > 0) {
         const wtags = (w.tags || []).map((t) => t.toLowerCase());
         const hit = [...f.tags].some((t) => wtags.includes(t.toLowerCase()));
@@ -2389,6 +2459,7 @@
       if (state.sortBy === "type") return a.wallpaperType.localeCompare(b.wallpaperType) || a.title.localeCompare(b.title);
       if (state.sortBy === "source") return a.source.localeCompare(b.source) || a.title.localeCompare(b.title);
       if (state.sortBy === "added") return b.addedAt - a.addedAt || a.title.localeCompare(b.title);
+      if (state.sortBy === "size") return sizeOnDisk(b) - sizeOnDisk(a) || a.title.localeCompare(b.title);
       if (state.sortBy === "updated") return b.updatedAt - a.updatedAt || a.title.localeCompare(b.title);
       return a.title.localeCompare(b.title);
     });
@@ -2744,7 +2815,9 @@
     card.appendChild(livePill);
     const titleEl = document.createElement("div");
     titleEl.className = "wp-card-title";
-    footer.appendChild(titleEl);
+    const sizeEl = document.createElement("div");
+    sizeEl.className = "wp-card-size";
+    footer.append(titleEl, sizeEl);
     card.appendChild(footer);
 
     // Animate GIF previews ONLY on the single card currently hovered (after 140ms debounce
@@ -2818,6 +2891,7 @@
       favBtn,
       liveDot,
       titleEl,
+      sizeEl,
       img: null,
       thumbUrl: null,
       previewUrl: null,
@@ -2843,7 +2917,7 @@
 
   function syncWallpaperCard(card, wp) {
     card._wpData = wp;
-    const { mediaSlot, favBtn, liveDot, titleEl } = card._refs;
+    const { mediaSlot, favBtn, liveDot, titleEl, sizeEl } = card._refs;
     card.classList.toggle("is-selected", wp.key === state.selectedKey);
     card.classList.toggle("is-marked", state.marked.has(wp.key));
 
@@ -2905,6 +2979,9 @@
     liveDot.nextElementSibling.textContent = state.status.paused
       ? t("status.paused", "Paused")
       : t("library.playing", "Playing");
+    // The order is only plain with the sizes next to it.
+    const size = state.sortBy === "size" && state.measured.get(wp.path)?.bytes;
+    sizeEl.textContent = size ? formatBytes(size) : "";
     if (titleEl.textContent !== wp.title) {
       titleEl.textContent = wp.title;
     }
@@ -5520,6 +5597,7 @@
         hideAnime: false,
         types: new Set(LIB_TYPES),
         ratings: new Set(WE_RATINGS),
+        resolutions: new Set(),
         tags: new Set(),
       };
       document.getElementById("lib-f-audio").checked = false;
@@ -5875,6 +5953,7 @@
 
     document.getElementById("sort-select").addEventListener("change", (e) => {
       state.sortBy = e.target.value;
+      measureLibrary();
       renderGrid();
     });
 

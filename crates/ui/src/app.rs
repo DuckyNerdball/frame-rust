@@ -39,6 +39,7 @@ use crate::ipc::{
     UiRequest, UiSettingsDto, UiStateSnapshot, UiToast, UiTrial, UiWallpaperItem,
     build_library_items, build_monitor_items, is_managed_deletable_path, resolve_existing_dir,
 };
+use crate::measure::{Measured, measure};
 #[cfg(target_os = "linux")]
 use crate::protocol::is_trusted_ui_url;
 #[cfg(windows)]
@@ -447,6 +448,15 @@ impl UiSession {
         let _ = self.webview.evaluate_script(&script);
     }
 
+    fn push_measured(&self, found: &[(String, Measured)]) {
+        let Ok(json) = serde_json::to_string(found) else {
+            return;
+        };
+        let script =
+            format!("window.__frameReceiveMeasured && window.__frameReceiveMeasured({json});");
+        let _ = self.webview.evaluate_script(&script);
+    }
+
     fn push_external_page(&self, page: &ExternalSourcePageResult) {
         let Ok(json) = serde_json::to_string(page) else {
             return;
@@ -549,6 +559,25 @@ struct ExternalDownloadOutcome {
     result: Result<PathBuf, String>,
 }
 
+/// Looks at every wallpaper in `paths` on a thread of its own and sends what `look` says about it.
+fn look_into<T: Send + 'static>(
+    paths: Vec<String>,
+    tx: Sender<Vec<(String, T)>>,
+    look: fn(&std::path::Path) -> T,
+) {
+    std::thread::spawn(move || {
+        // In parts, so that a large library on a slow disk fills in step by step.
+        for part in paths.chunks(64) {
+            let found = frame_scene::parallel_map(part, |path| (path.clone(), look(path.as_ref())));
+            if tx.send(found).is_err() {
+                return;
+            }
+            #[cfg(target_os = "linux")]
+            crate::window::wake_main_loop();
+        }
+    });
+}
+
 /// Notes that `id` is being downloaded; `false` if it already is, as two downloads would write
 /// the same files. The one on its way then also applies the wallpaper if `apply` asks for it.
 fn start_download(running: &mut BTreeMap<String, bool>, id: &str, apply: bool) -> bool {
@@ -603,6 +632,8 @@ pub struct UiApp {
     workshop_rx: Receiver<WorkshopPageResult>,
     sound_tx: Sender<Vec<(String, bool)>>,
     sound_rx: Receiver<Vec<(String, bool)>>,
+    measured_tx: Sender<Vec<(String, Measured)>>,
+    measured_rx: Receiver<Vec<(String, Measured)>>,
     steam_import: Option<favorites::SteamImport>,
     external_tx: Sender<ExternalSourcePageResult>,
     external_rx: Receiver<ExternalSourcePageResult>,
@@ -801,6 +832,7 @@ impl UiApp {
         let ipc_inbox = Arc::new(Mutex::new(Vec::new()));
         let (workshop_tx, workshop_rx) = mpsc::channel();
         let (sound_tx, sound_rx) = mpsc::channel();
+        let (measured_tx, measured_rx) = mpsc::channel();
         let (external_tx, external_rx) = mpsc::channel();
         let (external_dl_prog_tx, external_dl_prog_rx) = mpsc::channel();
         let (external_dl_tx, external_dl_rx) = mpsc::channel();
@@ -860,6 +892,8 @@ impl UiApp {
             workshop_rx,
             sound_tx,
             sound_rx,
+            measured_tx,
+            measured_rx,
             steam_import: None,
             external_tx,
             external_rx,
@@ -1123,6 +1157,11 @@ impl UiApp {
             while let Ok(found) = self.sound_rx.try_recv() {
                 if let Some(ref session) = self.session {
                     session.push_sound(&found);
+                }
+            }
+            while let Ok(found) = self.measured_rx.try_recv() {
+                if let Some(ref session) = self.session {
+                    session.push_measured(&found);
                 }
             }
             self.tick_steam_import();
@@ -2926,20 +2965,10 @@ impl UiApp {
                 self.push_state_to_ui(None);
             }
             UiRequest::FindSound { paths } => {
-                let tx = self.sound_tx.clone();
-                std::thread::spawn(move || {
-                    // In parts, so that a large library on a slow disk fills in step by step.
-                    for part in paths.chunks(64) {
-                        let found = frame_scene::parallel_map(part, |path| {
-                            (path.clone(), frame_scene::has_sound(path.as_ref()))
-                        });
-                        if tx.send(found).is_err() {
-                            return;
-                        }
-                        #[cfg(target_os = "linux")]
-                        crate::window::wake_main_loop();
-                    }
-                });
+                look_into(paths, self.sound_tx.clone(), frame_scene::has_sound);
+            }
+            UiRequest::Measure { paths } => {
+                look_into(paths, self.measured_tx.clone(), measure);
             }
             UiRequest::DeleteDownloadedWallpaper { path } => {
                 let wp_path = PathBuf::from(&path);

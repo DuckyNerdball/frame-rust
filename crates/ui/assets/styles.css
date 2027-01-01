@@ -808,6 +808,13 @@ html[dir="rtl"] .import-menu { transform-origin: top left; }
   text-overflow: ellipsis;
 }
 
+.wp-card-size {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .empty-state { padding: 64px 20px; text-align: center; color: var(--text-secondary); }

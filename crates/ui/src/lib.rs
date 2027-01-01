@@ -25,6 +25,8 @@ pub mod instance;
 pub mod ipc;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(any(windows, target_os = "linux"))]
+mod measure;
 mod paste;
 pub mod protocol;
 /// Recent wallpapers of the Windows tray menu.
