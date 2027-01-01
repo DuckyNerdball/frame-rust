@@ -334,6 +334,7 @@
   - Frost, Aura, Trace, Forms, Tube, Papercut and Blueprint: 45 widgets, 119 in all.
   - Paints: the wallpaper behind, blurred (`glass`), and `grain`; radial gradients with a centre; glow around letters; shadows of shapes. See `docs/widgets/FORMAT.md`.
   - Five glass widgets: 13.5 MB private and 0.4% of a core over a wallpaper that stands still, 17.6 MB and 1.9% over a moving scene. Not tried: two monitors, and the glass while a widget is dragged.
+- **Wallpaper in the GNOME overview (#301)**: the Activities overview and the app grid show a still of the wallpaper with the corners of the stock background, also when it is started or changed while they are open. The settled overview costs the shell no more CPU than before. Checked by `linux/scripts/check-overview.py`.
 
 ## Next Up
 - **Pose of `3042809339`**: a click on the dancer should play a pose. `getAnimation()` of an animation layer is not there for scripts yet.

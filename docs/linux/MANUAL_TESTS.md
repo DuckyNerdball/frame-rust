@@ -38,6 +38,9 @@ linux/packaging/build-deb.sh
 GNOME integration tests run in a private headless GNOME Shell. See the header of
 `linux/scripts/headless-gnome.sh`. Do not run those tests against your own desktop session.
 
+`linux/scripts/check-overview.py` checks the wallpaper in the Activities overview in such shells
+of its own, with the installed `frame-tools` and the extension of the checkout (about a minute).
+
 ## Manager and session lifecycle
 
 With Sway, `swaymsg`, D-Bus and `jq` installed, run:

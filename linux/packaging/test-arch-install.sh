@@ -120,7 +120,9 @@ for desktop in "/usr/share/applications/$app_id.desktop" \
 done
 appstreamcli validate --no-net "/usr/share/metainfo/$app_id.metainfo.xml"
 [[ -s "/usr/share/icons/hicolor/256x256/apps/$app_id.png" ]] || fail "missing icon"
-[[ -s "/usr/share/gnome-shell/extensions/$uuid/extension.js" ]] || fail "missing GNOME extension"
+for file in extension.js mirrors.js stillPainter.js; do
+    [[ -s "/usr/share/gnome-shell/extensions/$uuid/$file" ]] || fail "missing GNOME extension file: $file"
+done
 [[ -s "/usr/share/gnome-shell/extensions/$uuid/metadata.json" ]] || fail "missing extension metadata"
 [[ -s "/usr/share/licenses/$pkg/LICENSE" ]] || fail "missing license"
 

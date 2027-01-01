@@ -42,6 +42,8 @@ import Shell from 'gi://Shell';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {WallpaperMirrors} from './mirrors.js';
+
 const APP_ID = 'io.github.frame_rust.Wallpaper';
 const TITLE_PREFIX = 'frame-rust-wallpaper@';
 const BUS_NAME = 'io.github.frame_rust.Wallpaper';
@@ -135,6 +137,7 @@ export default class FrameRustWallpaper extends Extension {
 
         if (!this._useDesktopType)
             this._installFallbackPatches();
+        this._mirrors = new WallpaperMirrors(this._injections, index => this._wallpaperOn(index));
 
         this._exportDBus();
 
@@ -150,6 +153,8 @@ export default class FrameRustWallpaper extends Extension {
     }
 
     disable() {
+        this._mirrors?.destroy();
+        this._mirrors = null;
         for (const [w, entry] of [...this._watched]) {
             for (const id of entry.ids)
                 this._safeDisconnect(w, id);
@@ -605,6 +610,7 @@ export default class FrameRustWallpaper extends Extension {
         if (entry.adopted)
             this._dropAdoptedSignals(entry.adopted);
         this._syncUnredirect();
+        this._mirrors?.sync();
         if (this._prevFocus === w)
             this._clearPrevFocus();
     }
@@ -621,6 +627,7 @@ export default class FrameRustWallpaper extends Extension {
             return;
         entry.adopted = this._adopt(w);
         this._syncUnredirect();
+        this._mirrors?.sync();
     }
 
     // ---------------------------------------------------------------- adoption
@@ -662,6 +669,7 @@ export default class FrameRustWallpaper extends Extension {
         const moved = () => {
             this._place(st);
             this._syncUnredirect();
+            this._mirrors?.sync();
         };
         if (!st.ready) {
             st.ids.push(w.connect('shown', () => {
@@ -682,6 +690,7 @@ export default class FrameRustWallpaper extends Extension {
         if (holder && st.origParent) {
             st.origParent.remove_child(actor);
             holder.add_child(actor);
+            actor.queue_relayout();
         } else {
             console.warn('frame-rust: background group unavailable, wallpaper stays in the window stack');
         }
@@ -727,17 +736,27 @@ export default class FrameRustWallpaper extends Extension {
     _release(st) {
         this._dropAdoptedSignals(st);
         const {w, actor} = st;
+        // Before the actor moves: it loses its allocation then, and the shell would clone the window
+        // without a size as soon as it is an ordinary one.
         try {
-            const parent = actor.get_parent();
-            if (st.origParent && parent && parent !== st.origParent) {
-                parent.remove_child(actor);
-                st.origParent.add_child(actor);
-            }
             w.unstick();
             if (st.desktopType)
                 w.set_type(Meta.WindowType.NORMAL);
             else
                 delete w.skip_taskbar;
+        } catch (e) {
+            console.warn(`frame-rust: releasing window failed: ${e.message}`);
+        }
+        // Whatever happened above: `disable` destroys the holder with every actor still in it, and
+        // the shell does not survive the loss of a live window's actor.
+        try {
+            const parent = actor.get_parent();
+            if (st.origParent && parent && parent !== st.origParent) {
+                parent.remove_child(actor);
+                st.origParent.add_child(actor);
+                // Behind an open overview Clutter keeps the lost allocation of the moved actor.
+                actor.queue_relayout();
+            }
         } catch (e) {
             console.warn(`frame-rust: releasing window failed: ${e.message}`);
         }
@@ -750,6 +769,16 @@ export default class FrameRustWallpaper extends Extension {
                 out.push(entry.adopted);
         }
         return out;
+    }
+
+    // The wallpaper's window actor the desktop shows on a monitor: the topmost one, without the
+    // windows that have no picture (a web wallpaper has one of those).
+    _wallpaperOn(index) {
+        const actors = this._adoptedStates()
+            .filter(({w, ready}) => ready && this._monitorRect(w)?.index === index)
+            .map(({actor}) => actor);
+        const topmost = (this._holder?.get_children() ?? []).filter(a => actors.includes(a)).reverse();
+        return topmost.find(a => a.get_texture()?.get_texture()) ?? topmost[0] ?? null;
     }
 
     _isAdopted(w) {
@@ -860,6 +889,7 @@ export default class FrameRustWallpaper extends Extension {
         for (const st of this._adoptedStates())
             this._place(st);
         this._syncUnredirect();
+        this._mirrors?.sync();
         this._emit('MonitorsChanged', null, null);
         if (this._stateHandlers.length > 0)
             this._loadConnectors(CONNECTOR_RETRIES);

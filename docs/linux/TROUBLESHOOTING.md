@@ -60,7 +60,8 @@ If something on the desktop starts to flicker, delete that file and restart Plas
 |---|---|---|
 | A scene freezes or does not follow after you change the monitor layout | GNOME stopped updating the wallpaper window. The app replaces the window by itself within a few seconds. | If it stays stuck, press **Reload** and report it. |
 | The wallpaper stops updating for a few seconds when you plug in a monitor | frame-rust waits for the new window. It waits at most 5 seconds. | Wait. |
-| The normal GNOME background shows in the Activities overview | Known limit. | None. |
+| The normal GNOME background shows in the Activities overview | An older version of the extension is still loaded. | Log out and in after updating. |
+| The wallpaper stands still in the Activities overview | On purpose, to save CPU. It plays on when the overview closes. | None. |
 | Right-clicking the desktop does nothing | Known limit: the wallpaper is where the background received clicks. | Keep Ubuntu's desktop icons on; their menu still works. |
 | A strip of normal background at the bottom (GNOME 46) | Known limit of GNOME 46. | None. |
 | A window called `frame-rust-wallpaper@...` shows in Alt-Tab | The extension is off or was just restarted. | Turn the extension on. If it stays, quit and reopen frame-rust. |

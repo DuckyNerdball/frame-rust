@@ -45,7 +45,7 @@ for file in /usr/lib/frame-rust/{frame-rust,frame-tools} \
     /usr/share/applications/io.github.frame_rust.Wallpaper.desktop \
     "/usr/share/metainfo/$APP_ID.metainfo.xml" \
     /usr/share/icons/hicolor/{32x32,48x48,64x64,128x128,256x256}/apps/"$APP_ID.png" \
-    "$EXT"/{extension.js,metadata.json,LICENSE} \
+    "$EXT"/{extension.js,mirrors.js,stillPainter.js,metadata.json,LICENSE} \
     "$PLASMA"/metadata.json "$PLASMA"/contents/ui/{main,Display,config}.qml \
     "$PLASMA"/contents/ui/bridge/{Desktop.qml,qmldir} \
     /usr/share/licenses/frame-rust/LICENSE "$DOC"/{copyright,THIRD_PARTY_NOTICES.txt.gz}; do

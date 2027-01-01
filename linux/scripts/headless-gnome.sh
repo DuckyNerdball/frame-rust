@@ -62,7 +62,8 @@ secure_root() {
     [[ -L "$ROOT" ]] && die "$ROOT is a symlink; refusing to use it"
     if [[ ! -e "$ROOT" ]]; then
         [[ -d "$(dirname "$ROOT")" ]] || die "parent of $ROOT does not exist"
-        mkdir -m 700 "$ROOT" || die "cannot create $ROOT"
+        # Another session that starts now may be faster; its directory passes the checks below.
+        mkdir -m 700 "$ROOT" 2>/dev/null || [[ -d "$ROOT" ]] || die "cannot create $ROOT"
     fi
     [[ -d "$ROOT" ]] || die "$ROOT is not a directory"
     [[ "$(stat -c '%u:%a' "$ROOT")" == "$(id -u):700" ]] ||
@@ -88,11 +89,15 @@ paths() {
 
 # Processes of this run: environment has our private runtime dir.
 session_pids() {
-    local p
-    for p in $(pgrep -u "$(id -u)" 2>/dev/null || true); do
-        if grep -qx "XDG_RUNTIME_DIR=$RUNTIME" < <({ tr '\0' '\n' <"/proc/$p/environ"; } 2>/dev/null); then
-            echo "$p"
-        fi
+    # One grep for all processes: `start` and `run` call this often. Other users' are unreadable.
+    { grep -lzxF -- "XDG_RUNTIME_DIR=$RUNTIME" /proc/[0-9]*/environ 2>/dev/null || true; } | cut -d/ -f3
+}
+
+# Up to two seconds for the processes of this run to end.
+wait_for_exit() {
+    for _ in {1..20}; do
+        [[ -n "$(session_pids)" ]] || return 0
+        sleep 0.1
     done
 }
 
@@ -171,9 +176,12 @@ cmd_start() {
     enabled+=("${extra[@]}")
     local list
     list="$(IFS=,; echo "${enabled[*]:-}")"
-    # Session modes are read only from the system data dirs, hence XDG_DATA_DIRS below.
+    # Session modes are read only from the system data dirs, hence XDG_DATA_DIRS below. The shell
+    # lower-cases the name it gets with `--mode` (shell-global.c) but not the name of the file: a
+    # capital letter here would give the plain `user` mode, without the extensions of this one.
+    local mode="frame-headless-${NAME,,}"
     printf '{"parentMode": "user", "enabledExtensions": [%s]}\n' "$list" \
-        >"$ENVDIR/data/gnome-shell/modes/frame-headless-$NAME.json"
+        >"$ENVDIR/data/gnome-shell/modes/$mode.json"
 
     local vm=()
     local m
@@ -192,21 +200,25 @@ cmd_start() {
             dbus-run-session -- sh -c \
             'dbus-daemon --session --fork --address="$DBUS_SYSTEM_BUS_ADDRESS" && exec gnome-shell "$@"' \
             gnome-shell --headless "${vm[@]}" \
-            --wayland-display="$DISPLAY_NAME" --mode="frame-headless-$NAME" \
+            --wayland-display="$DISPLAY_NAME" --mode="$mode" \
             >"$DIR/logs/shell.log" 2>&1 &
         echo $! >"$PIDFILE"
     )
 
-    local i
-    for i in $(seq 1 60); do
+    local ready=0 end=$((SECONDS + 60)) begun=$SECONDS
+    while ((SECONDS < end)); do
         if bus_address >/dev/null 2>&1 && grep -q true < <(in_session gdbus call --session \
             --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
             --method org.freedesktop.DBus.NameHasOwner local.FrameRustTestHelper 2>/dev/null); then
+            ready=1
             break
         fi
-        if ((!with_helper)) && bus_address >/dev/null 2>&1 && ((i > 12)); then break; fi
-        sleep 1
+        if ((!with_helper)) && bus_address >/dev/null 2>&1 && ((SECONDS > begun + 12)); then break; fi
+        kill -0 "$(cat "$PIDFILE")" 2>/dev/null || die "the shell exited, see $DIR/logs/shell.log"
+        sleep 0.25
     done
+    ((ready || !with_helper)) ||
+        die "the test helper did not load within 60 s, see $DIR/logs/shell.log ('$0 stop $NAME' ends the session)"
     if ((with_helper)); then
         # The headless shell starts in the overview.
         in_session gdbus call --session --dest local.FrameRustTestHelper \
@@ -257,12 +269,12 @@ cmd_stop() {
         elif [[ -d "/proc/$pid" ]]; then
             echo "pid $pid does not belong to $DISPLAY_NAME, not touching it" >&2
         fi
-        sleep 2
+        wait_for_exit
     fi
     local sig p
     for sig in TERM KILL; do
         for p in $(session_pids); do kill "-$sig" "$p" 2>/dev/null || true; done
-        sleep 2
+        wait_for_exit
     done
     rm -f "$PIDFILE" "$RUNTIME/system-bus" "$RUNTIME/gnome-shell-disable-extensions" "$RUNTIME/$DISPLAY_NAME" "$RUNTIME/$DISPLAY_NAME.lock"
     echo "stopped $NAME (remaining processes: $(session_pids | wc -l))"
