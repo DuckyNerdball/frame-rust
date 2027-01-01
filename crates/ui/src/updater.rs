@@ -339,7 +339,37 @@ pub(crate) fn is_portable_exe(exe: &Path) -> bool {
         exe,
         std::env::var_os("LOCALAPPDATA").as_deref(),
         std::env::var_os("ProgramFiles").as_deref(),
+        chosen_install_folder().as_deref(),
     )
+}
+
+/// The folder that the installer last put the program in, which the user can choose (#408).
+/// `None` for an installation by version 3.9.0 or older, which always used the same one.
+#[cfg(windows)]
+pub(crate) fn chosen_install_folder() -> Option<PathBuf> {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
+    use windows::core::w;
+
+    // Longer than any path that Windows Installer takes.
+    let mut text = [0u16; 1024];
+    let mut bytes = size_of_val(&text) as u32;
+    // SAFETY: nul-terminated names, and a buffer with its size in bytes.
+    unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\frame-rust"),
+            w!("InstallFolder"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(text.as_mut_ptr().cast()),
+            Some(&mut bytes),
+        )
+    }
+    .ok()
+    .ok()?;
+    let length = text.iter().position(|c| *c == 0)?;
+    let folder = PathBuf::from(String::from_utf16(&text[..length]).ok()?);
+    folder.is_absolute().then_some(folder)
 }
 
 /// Always `true` on Linux: there is no self-update, so the UI opens the release page.
@@ -354,10 +384,15 @@ fn is_portable_exe_path(
     exe: &Path,
     local_appdata: Option<&std::ffi::OsStr>,
     program_files: Option<&std::ffi::OsStr>,
+    chosen: Option<&Path>,
 ) -> bool {
     let Some(exe_parent) = exe.parent() else {
         return false;
     };
+    // Only this very folder: a portable copy may lie in one below it.
+    if chosen.is_some_and(|folder| is_same_folder(folder, exe_parent)) {
+        return false;
+    }
     let exe_norm = exe_parent
         .to_string_lossy()
         .replace('/', "\\")
@@ -387,6 +422,22 @@ fn is_portable_exe_path(
         let root_trimmed = root_norm.trim_end_matches('\\');
         exe_trimmed == root_trimmed || exe_trimmed.starts_with(&format!("{root_trimmed}\\"))
     })
+}
+
+#[cfg(windows)]
+fn is_same_folder(a: &Path, b: &Path) -> bool {
+    let plain = |path: &Path| {
+        let text = path.to_string_lossy().replace('/', "\\").to_lowercase();
+        text.trim_start_matches(r"\\?\")
+            .trim_end_matches('\\')
+            .to_string()
+    };
+    plain(a) == plain(b)
+        // Through a link, or with a short name.
+        || matches!(
+            (std::fs::canonicalize(a), std::fs::canonicalize(b)),
+            (Ok(a), Ok(b)) if a == b
+        )
 }
 
 /// Downloads a SHA-256-verified `.msi` installer from GitHub Releases into
@@ -1161,6 +1212,37 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn the_folder_chosen_at_installation_is_not_a_portable_one() {
+        let portable = |exe: &str, chosen: &str| {
+            is_portable_exe_path(
+                Path::new(exe),
+                Some(std::ffi::OsStr::new(r"C:\Users\Alice\AppData\Local")),
+                Some(std::ffi::OsStr::new(r"C:\Program Files")),
+                Some(Path::new(chosen)),
+            )
+        };
+        // Windows Installer writes the folder with a separator at its end.
+        assert!(!portable(
+            r"D:\My Apps\frame-rust\frame-rust.exe",
+            r"D:\My Apps\frame-rust\"
+        ));
+        assert!(!portable(
+            r"d:\my apps\FRAME-RUST\frame-rust.exe",
+            r"D:\My Apps\frame-rust\"
+        ));
+        assert!(!portable(r"D:\frame-rust.exe", r"D:\"));
+        // A portable copy stays one, wherever the installed one is.
+        assert!(portable(r"D:\Apps\portable\frame-rust.exe", r"D:\Apps\"));
+        assert!(portable(r"D:\Apps2\frame-rust.exe", r"D:\Apps\"));
+        // The usual folder is always that of an installed one.
+        assert!(!portable(
+            r"C:\Users\Alice\AppData\Local\Programs\frame-rust\frame-rust.exe",
+            r"D:\Apps\"
+        ));
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn detects_portable_zip_install_outside_msi_directory() {
         let local = std::ffi::OsStr::new(r"C:\Users\Alice\AppData\Local");
         let pf = std::ffi::OsStr::new(r"C:\Program Files");
@@ -1169,23 +1251,27 @@ mod tests {
             Path::new(r"C:\Users\Alice\AppData\Local\Programs\frame-rust\frame-rust.exe"),
             Some(local),
             Some(pf),
+            None,
         ));
         // Legacy per-user and per-machine directories
         assert!(!is_portable_exe_path(
             Path::new(r"C:\Users\Alice\AppData\Local\frame-rust\frame-rust.exe"),
             Some(local),
             Some(pf),
+            None,
         ));
         assert!(!is_portable_exe_path(
             Path::new(r"C:\Program Files\frame-rust\frame-rust.exe"),
             Some(local),
             Some(pf),
+            None,
         ));
         // Portable ZIP extraction outside managed install paths
         assert!(is_portable_exe_path(
             Path::new(r"D:\Downloads\frame-rust-portable\frame-rust.exe"),
             Some(local),
             Some(pf),
+            None,
         ));
     }
 
