@@ -11,9 +11,6 @@ $stage = Join-Path $work 'stage'
 New-Item -ItemType Directory -Force -Path (Join-Path $stage 'bin') | Out-Null
 Copy-Item $Program (Join-Path $stage 'frame-rust.exe')
 Copy-Item LICENSE, THIRD_PARTY_NOTICES.txt $stage
-# The worker and the video library are never started here; any file will do.
-Copy-Item $Program (Join-Path $stage 'bin\frame-tools.exe')
-Copy-Item LICENSE (Join-Path $stage 'bin\libmpv-2.dll')
 
 function New-Msi([string]$version) {
     $out = Join-Path $work "frame-rust-v$version-win64-setup.msi"
@@ -116,13 +113,15 @@ function Uninstall {
     }
 }
 
-$first, $next, $third, $last = '99.0.1', '99.0.2', '99.0.3', '99.0.4' | ForEach-Object { New-Msi $_ }
-
 Write-Host '== 3.9.0, the last version without a choice, updates itself to this one'
 $released = Join-Path $work 'released.msi'
 Invoke-WebRequest 'https://github.com/aliumutidiz/frame-rust/releases/download/v3.9.0/frame-rust-v3.9.0-win64-setup.msi' -OutFile $released
 Invoke-Msi "/i `"$released`" /qn /norestart"
 Assert-Installed $usual '3.9.0' -Old
+# The worker and the video library as released. Windows Installer compares file versions: a
+# stand-in without one counts as older than the installed file and would not be put in its place.
+Copy-Item (Join-Path $usual 'bin\*') (Join-Path $stage 'bin')
+$first, $next, $third, $last = '99.0.1', '99.0.2', '99.0.3', '99.0.4' | ForEach-Object { New-Msi $_ }
 # Fresh install creates the desktop shortcut; deleting it before updating must keep it absent (#291).
 if (-not (Test-Path $desktopShortcut)) { throw 'fresh install did not create desktop shortcut' }
 Remove-Item -Force $desktopShortcut
