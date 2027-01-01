@@ -191,6 +191,37 @@ pub fn save<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
     std::fs::rename(&temporary, path)
 }
 
+impl Paths {
+    /// Puts the widgets, also those of saved desktops, on the monitors' new names: `renamed` gives
+    /// the new one for an old one.
+    ///
+    /// # Errors
+    /// When a file cannot be written.
+    pub fn rename_monitors(&self, renamed: impl Fn(&str) -> String) -> std::io::Result<()> {
+        let rename = |places: &mut BTreeMap<String, Place>| {
+            for place in places.values_mut() {
+                place.monitor = renamed(&place.monitor);
+            }
+        };
+        let old: Places = load(&self.places);
+        let mut places = old.clone();
+        rename(&mut places.places);
+        if places != old {
+            save(&self.places, &places)?;
+        }
+        let old: Layouts = load(&self.layouts);
+        let mut layouts = old.clone();
+        layouts
+            .layouts
+            .values_mut()
+            .for_each(|l| rename(&mut l.places));
+        if layouts != old {
+            save(&self.layouts, &layouts)?;
+        }
+        Ok(())
+    }
+}
+
 impl Config {
     /// Drops instances without an id or a widget and repeated ids, and keeps sizes in range.
     pub fn sanitize(&mut self) {
@@ -245,6 +276,58 @@ mod tests {
         );
         assert_eq!(values.get("settings.bars"), Some(Value::Number(64.0)));
         assert_eq!(values.get("settings.unit"), Some(Value::Text("c".into())));
+    }
+
+    #[test]
+    fn places_follow_renamed_monitors() {
+        let dir = std::env::temp_dir().join(format!("frame-rust-places-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let paths = Paths::in_data_folder(&dir);
+        let swap = |name: &str| match name {
+            "A" => "B".to_string(),
+            "B" => "A".to_string(),
+            other => other.to_string(),
+        };
+        // Nothing is written for someone without widgets.
+        paths.rename_monitors(swap).unwrap();
+        assert!(!dir.exists());
+
+        let place = |monitor: &str| Place {
+            monitor: monitor.into(),
+            x: 4.0,
+            y: 2.0,
+        };
+        let places = |a: &str, b: &str, c: &str| {
+            BTreeMap::from([
+                ("1".to_string(), place(a)),
+                ("2".to_string(), place(b)),
+                ("3".to_string(), place(c)),
+            ])
+        };
+        let layouts = |places| Layouts {
+            layouts: BTreeMap::from([(
+                "work".to_string(),
+                Layout {
+                    instances: Vec::new(),
+                    places,
+                },
+            )]),
+        };
+        save(
+            &paths.places,
+            &Places {
+                places: places("A", "B", "C"),
+            },
+        )
+        .unwrap();
+        save(&paths.layouts, &layouts(places("B", "B", "A"))).unwrap();
+        paths.rename_monitors(swap).unwrap();
+        assert_eq!(load::<Places>(&paths.places).places, places("B", "A", "C"));
+        assert_eq!(
+            load::<Layouts>(&paths.layouts),
+            layouts(places("A", "A", "B"))
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

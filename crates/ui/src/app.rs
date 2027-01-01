@@ -928,6 +928,9 @@ impl UiApp {
         }
         app.rescan_library();
         trim_process_working_set();
+        // Before anything is shown: the names of the displays may be others than last time.
+        #[cfg(windows)]
+        app.follow_display_names();
         // Chosen before the resume below, so that the old wallpaper is not loaded first.
         if app.config.auto_resume
             && app.settings.playlist_change_on_start
