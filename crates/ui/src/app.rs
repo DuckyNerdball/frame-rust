@@ -1007,6 +1007,7 @@ impl UiApp {
                 had_assignments,
                 resumed_ok,
                 tray_ready = app.tray.is_some(),
+                portable = is_portable_install(),
                 "frame-rust startup completed"
             );
             if had_assignments && !resumed_ok {

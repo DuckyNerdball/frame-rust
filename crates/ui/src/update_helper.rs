@@ -142,16 +142,11 @@ pub fn run(request: &HelperRequest) {
         ));
     }
 
-    let installed = std::env::var_os("LOCALAPPDATA").map(|base| {
-        PathBuf::from(base)
-            .join("Programs")
-            .join("frame-rust")
-            .join("frame-rust.exe")
-    });
-    let target = [installed, request.relaunch.clone()]
-        .into_iter()
-        .flatten()
-        .find(|path| path.is_file());
+    let target = relaunch_target(
+        crate::updater::chosen_install_folder(),
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
+        request.relaunch.clone(),
+    );
     if let Some(exe) = target {
         log.line(&format!("Relaunching {}", exe.display()));
         let mut command = Command::new(&exe);
@@ -162,6 +157,22 @@ pub fn run(request: &HelperRequest) {
             log.line(&format!("relaunch failed: {err}"));
         }
     }
+}
+
+/// What to start after the installation: the program in the folder the installer has just noted, in
+/// the one that older versions always used, or the one that asked for the update.
+fn relaunch_target(
+    chosen: Option<PathBuf>,
+    local_appdata: Option<PathBuf>,
+    asked: Option<PathBuf>,
+) -> Option<PathBuf> {
+    let usual = local_appdata.map(|base| base.join("Programs").join("frame-rust"));
+    [chosen, usual]
+        .into_iter()
+        .flatten()
+        .map(|folder| folder.join("frame-rust.exe"))
+        .chain(asked)
+        .find(|path| path.is_file())
 }
 
 /// Windows Installer: upgrade with only a progress bar and never restart the computer.
@@ -239,6 +250,29 @@ mod tests {
         assert_eq!(HelperRequest::from_args(&request.to_args()), Some(request));
         let normal: Vec<OsString> = vec!["--hidden".into()];
         assert_eq!(HelperRequest::from_args(&normal), None);
+    }
+
+    #[test]
+    fn the_program_in_the_chosen_folder_is_started_first() {
+        let root = std::env::temp_dir().join(format!("frame-rust-relaunch-{}", std::process::id()));
+        let make = |folder: PathBuf| {
+            std::fs::create_dir_all(&folder).unwrap();
+            let exe = folder.join("frame-rust.exe");
+            std::fs::write(&exe, "").unwrap();
+            exe
+        };
+        let chosen = make(root.join("My Apps"));
+        let usual = make(root.join("Programs").join("frame-rust"));
+        let asked = make(root.join("old"));
+        let folder = |exe: &Path| exe.parent().map(Path::to_path_buf);
+        let target = |chosen| relaunch_target(chosen, Some(root.clone()), Some(asked.clone()));
+        assert_eq!(target(folder(&chosen)), Some(chosen));
+        assert_eq!(target(None), Some(usual.clone()));
+        // Noted, but no longer there.
+        assert_eq!(target(Some(root.join("gone"))), Some(usual.clone()));
+        std::fs::remove_file(usual).unwrap();
+        assert_eq!(target(None), Some(asked.clone()));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

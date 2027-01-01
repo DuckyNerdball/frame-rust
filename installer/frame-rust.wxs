@@ -50,6 +50,26 @@
       </DirectorySearch>
     </Property>
 
+    <!-- The folder chosen at the first installation (#408). An update asks nothing and has to end up
+         there again. "directory" finds it only while it exists, so that a drive which is gone does
+         not stop the installer. The value is read before the older version is removed. -->
+    <Property Id="PREVIOUS_INSTALL_FOLDER" Secure="yes">
+      <RegistrySearch
+        Id="SearchInstallFolder"
+        Root="HKCU"
+        Key="Software\frame-rust"
+        Name="InstallFolder"
+        Type="directory" />
+    </Property>
+    <Property Id="INSTALLFOLDER" Secure="yes" />
+    <!-- Not over a folder from the dialog or the command line. -->
+    <SetProperty
+      Id="INSTALLFOLDER"
+      Value="[PREVIOUS_INSTALL_FOLDER]"
+      After="AppSearch"
+      Sequence="both"
+      Condition="PREVIOUS_INSTALL_FOLDER AND NOT INSTALLFOLDER" />
+
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsDir" Name="Programs">
         <Directory Id="INSTALLFOLDER" Name="frame-rust">
@@ -80,6 +100,13 @@
       </Component>
       <Component Id="LibMpvRuntime" Guid="E14A7C39-2B85-4D6E-91F2-7C8A3E5B4D09">
         <File Id="LibMpvDll" Source="$(var.StageDir)\bin\libmpv-2.dll" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="InstallFolderMemory" Directory="INSTALLFOLDER">
+      <!-- Also read by the program, to tell an installed copy from a portable one. -->
+      <Component Id="InstallFolderValue" Guid="2C6E9A14-7D53-4F08-B9E1-6A4D8C3F5B17">
+        <RegistryValue Root="HKCU" Key="Software\frame-rust" Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
       </Component>
     </ComponentGroup>
 
@@ -115,11 +142,12 @@
     <Feature Id="MainFeature" Title="frame-rust" Level="1">
       <ComponentGroupRef Id="ProductFiles" />
       <ComponentGroupRef Id="WorkerFiles" />
+      <ComponentGroupRef Id="InstallFolderMemory" />
       <ComponentGroupRef Id="Shortcuts" />
     </Feature>
 
-    <!-- Streamlined 1-screen native Windows Installer (License + Install -> Progress -> Finish) -->
-    <ui:WixUI Id="WixUI_Minimal" />
+    <!-- Welcome, license, folder, progress, finish. Updates from the program show only the progress. -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
     <WixVariable Id="WixUILicenseRtf" Value="installer\license.rtf" />
 
     <!-- Optional "Launch frame-rust" checkbox on the Finish dialog -->
